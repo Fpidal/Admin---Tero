@@ -40,6 +40,10 @@ export const CHANGELOG = [
       'Nuevo diseño: fondo papel, títulos con serifa y cifras en columnas parejas. Bordó para lo vencido, petróleo para lo pagado',
       'Dashboard a dos columnas: a la izquierda vencimientos y últimos pagos, a la derecha compras, sueldos, eventos y gastos por proveedor',
       'Informes a dos columnas: a la izquierda el período y la lista de informes, a la derecha el informe elegido',
+      'Dashboard: nuevo indicador "Por cobrar" (saldo de facturas de venta, con lo vencido). Tocar cualquier indicador lleva a la lista filtrada',
+      'Facturas: al tocar una fila se abre el detalle a la derecha, con saldo, pagos, órdenes, notas de crédito y datos para transferir. Desde ahí se paga o se edita',
+      'Empleados: al tocar una fila se abre la ficha a la derecha, con sueldo, antigüedad, pagos del mes y del año, últimos pagos e historial de sueldo',
+      'Facturas: nuevo filtro "Con saldo" (pendientes y vencidas juntas)',
     ],
   },
 ];

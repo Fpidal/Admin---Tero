@@ -310,3 +310,36 @@ html, body {
   font-weight: 600;
 }
 .columna-diario h3 svg { display: none; }
+
+/* Fila elegida (su detalle está abierto a la derecha) */
+.fila-seleccionada { background: #f4e7da !important; box-shadow: inset 3px 0 0 var(--bordo); }
+
+/* Dashboard: sin fondos de color dentro de las columnas. Las cifras y listas se separan
+   con líneas finas, como en un diario; el color queda solo en los números que lo necesitan */
+.columna-diario .bg-blue-50,
+.columna-diario .bg-emerald-50,
+.columna-diario .bg-amber-50,
+.columna-diario .bg-purple-50,
+.columna-diario .bg-indigo-50,
+.columna-diario .bg-red-50,
+.columna-diario .bg-orange-50,
+.columna-diario .bg-cyan-50,
+.columna-diario .bg-green-50,
+.columna-diario .bg-slate-50,
+.columna-diario .bg-rose-50,
+.columna-diario [class*="bg-blue-50/"],
+.columna-diario [class*="bg-emerald-50/"],
+.columna-diario [class*="bg-amber-50/"],
+.columna-diario [class*="bg-purple-50/"],
+.columna-diario [class*="bg-indigo-50/"],
+.columna-diario [class*="bg-red-50/"],
+.columna-diario [class*="bg-orange-50/"],
+.columna-diario [class*="bg-cyan-50/"],
+.columna-diario [class*="bg-green-50/"],
+.columna-diario [class*="bg-slate-50/"],
+.columna-diario [class*="bg-rose-50/"],
+.columna-diario .bg-slate-100 {
+  background: transparent !important;
+  border-radius: 0 !important;
+  border-bottom: 1px solid var(--linea);
+}

@@ -11,6 +11,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pi
 import { supabase, MODO_PRUEBA, TIPO_LINK_AUTH, setSoloConsulta } from './supabase';
 import { LoginScreen, ElegirClave, SinAcceso, SeccionUsuarios } from './Acceso';
 import { seccionesDePerfil, nombreRol } from './secciones';
+import { DetalleFactura, DetalleEmpleado } from './Detalles';
 import { APP_VERSION, APP_FECHA, CHANGELOG } from './version';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -2426,6 +2427,9 @@ function App() {
   const [modalSubtotal, setModalSubtotal] = useState('');
   const [modalIva, setModalIva] = useState('21'); // 21, 10.5, 0 (exento)
   const [empleadoStats, setEmpleadoStats] = useState(null); // Empleado seleccionado para ver estadísticas
+  // Paneles de detalle a la derecha (se guarda el id: así se ven siempre los datos actualizados)
+  const [facturaDetalleId, setFacturaDetalleId] = useState(null);
+  const [empleadoDetalleId, setEmpleadoDetalleId] = useState(null);
   const [filtroStatsEmpleado, setFiltroStatsEmpleado] = useState('todos'); // 'todos', 'semana', 'mes', o número de mes
   const [historialEmpleado, setHistorialEmpleado] = useState(null); // { empleado, historial } para ver historial de sueldos
   const [editandoInforme, setEditandoInforme] = useState(null); // { id, nombre, informe } para editar informe de ex empleado
@@ -3820,6 +3824,31 @@ function App() {
       .sort((a, b) => b.value - a.value);
   }, [facturas, proveedores, filtroCategoriaGrafico]);
 
+  // Desde el Dashboard: ir a Facturas con un filtro de estado y sin otros filtros que lo recorten
+  const irAFacturas = (estado) => {
+    setSearchTerm(''); setFiltroProveedorFactura('todos'); setFiltroMesFactura('todos');
+    setFiltroAnioFactura('todos'); setFiltroMesFechaFactura('todos'); setFiltroEstado(estado);
+    setFacturaDetalleId(null); setActiveTab('facturas'); window.scrollTo(0, 0);
+  };
+
+  // Cuentas por cobrar: saldo de las facturas de venta no cobradas (monto − cobros − NC de venta)
+  const porCobrar = useMemo(() => {
+    const cobrado = {};
+    cobros.forEach(c => { if (c.factura_venta_id) cobrado[c.factura_venta_id] = (cobrado[c.factura_venta_id] || 0) + (parseFloat(c.monto) || 0); });
+    const nc = {};
+    notasCreditoVenta.forEach(n => { if (n.factura_venta_id) nc[n.factura_venta_id] = (nc[n.factura_venta_id] || 0) + (parseFloat(n.monto) || 0); });
+    const hoy = hoyISO();
+    let total = 0, cantidad = 0, vencido = 0;
+    facturasVenta.forEach(f => {
+      if (f.estado === 'cobrada') return;
+      const saldo = redondear2((parseFloat(f.monto) || 0) - (cobrado[f.id] || 0) - (nc[f.id] || 0));
+      if (saldo <= 0.005) return;
+      total += saldo; cantidad++;
+      if (f.vencimiento && f.vencimiento < hoy) vencido += saldo;
+    });
+    return { total: redondear2(total), cantidad, vencido: redondear2(vencido) };
+  }, [facturasVenta, cobros, notasCreditoVenta]);
+
   // Paleta sobria del diseño D: oxford, petróleo, bordó, mandarina, ciruela, gris
   const COLORS = ['#0f5499', '#0d7680', '#990f3d', '#b86b1c', '#6b4373', '#9c8e83'];
 
@@ -3914,6 +3943,9 @@ function App() {
           matchEstado = venceEstaSemana;
         } else if (filtroEstado === 'vencida') {
           matchEstado = estaVencida;
+        } else if (filtroEstado === 'con_saldo') {
+          // Todo lo que se debe (pendientes + vencidas): lo que suma "Total deuda"
+          matchEstado = f.estado !== 'pagada' && f.saldo > 0.005;
         } else if (filtroEstado === 'pendiente') {
           // Pendientes que NO están vencidas
           matchEstado = f.estado === 'pendiente' && !estaVencida && f.saldo > 0;
@@ -4168,8 +4200,8 @@ function App() {
         {tabVisible === 'dashboard' && (
           <div className="space-y-6">
             {/* Stats Cards */}
-            <div className="franja-indicadores grid grid-cols-1 sm:grid-cols-3">
-              <div className="stat-card glass rounded-2xl p-4 sm:p-5 glow">
+            <div className="franja-indicadores grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="stat-card glass rounded-2xl p-4 sm:p-5 glow cursor-pointer" onClick={() => irAFacturas('con_saldo')} title="Ver facturas con saldo">
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-slate-400 text-xs sm:text-sm mb-1">Total Deuda</p>
@@ -4182,7 +4214,7 @@ function App() {
                 </div>
               </div>
 
-              <div className="stat-card glass rounded-2xl p-4 sm:p-5 glow">
+              <div className="stat-card glass rounded-2xl p-4 sm:p-5 glow cursor-pointer" onClick={() => irAFacturas('vence_semana')} title="Ver las que vencen esta semana">
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-slate-400 text-xs sm:text-sm mb-1">A pagar 7 días</p>
@@ -4195,7 +4227,7 @@ function App() {
                 </div>
               </div>
 
-              <div className="stat-card glass rounded-2xl p-4 sm:p-5 glow">
+              <div className="stat-card glass rounded-2xl p-4 sm:p-5 glow cursor-pointer" onClick={() => irAFacturas('vencida')} title="Ver facturas vencidas">
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-slate-400 text-xs sm:text-sm mb-1">Vencidas</p>
@@ -4204,6 +4236,20 @@ function App() {
                   </div>
                   <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center">
                     <AlertTriangle className="w-5 h-5" />
+                  </div>
+                </div>
+              </div>
+              <div className="stat-card glass rounded-2xl p-4 sm:p-5 glow cursor-pointer" onClick={() => { setActiveTab('ingresos'); setSubTabIngresos('cta-cte'); }} title="Ver cuenta corriente de clientes">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="text-slate-400 text-xs sm:text-sm mb-1">Por cobrar</p>
+                    <p className="text-lg sm:text-2xl font-bold mono text-emerald-600">{formatCurrency(porCobrar.total, false)}</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {porCobrar.cantidad} facturas{porCobrar.vencido > 0 && <> · <span className="text-red-500">{formatCurrency(porCobrar.vencido, false)} vencido</span></>}
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center">
+                    <TrendingUp className="w-5 h-5" />
                   </div>
                 </div>
               </div>
@@ -5274,6 +5320,7 @@ function App() {
                   className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm flex-shrink-0"
                 >
                   <option value="todos">Estado</option>
+                  <option value="con_saldo">Con saldo</option>
                   <option value="pendiente">Pend.</option>
                   <option value="aprobar">Aprobar</option>
                   <option value="parcial">Parcial</option>
@@ -5346,15 +5393,19 @@ function App() {
               </div>
             </div>
 
-            <div className="glass rounded-2xl glow overflow-hidden">
+            {(() => {
+              const facturaDetalle = facturaDetalleId ? facturasFiltradas.find(f => f.id === facturaDetalleId) || null : null;
+              return (
+            <div className={`grid grid-cols-1 ${facturaDetalle ? 'lg:grid-cols-12' : ''} gap-0`}>
+            <div className={`glass rounded-2xl glow overflow-hidden ${facturaDetalle ? 'lg:col-span-7 xl:col-span-8 self-start' : ''}`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left text-slate-400 text-xs border-b border-slate-200">
                       <th className="px-3 py-2 font-medium">Proveedor</th>
                       <th className="px-3 py-2 font-medium">Número</th>
-                      <th className="px-3 py-2 font-medium">Obs.</th>
-                      <th className="px-3 py-2 font-medium">Fecha</th>
+                      {!facturaDetalle && <th className="px-3 py-2 font-medium">Obs.</th>}
+                      {!facturaDetalle && <th className="px-3 py-2 font-medium">Fecha</th>}
                       <th className="px-3 py-2 font-medium">Vencimiento</th>
                       <th className="px-3 py-2 font-medium">Estado</th>
                       <th className="px-3 py-2 font-medium text-right">Monto</th>
@@ -5381,11 +5432,16 @@ function App() {
                           ? 'bg-amber-50 hover:bg-amber-100'
                           : 'hover:bg-slate-50';
                       return (
-                        <tr key={f.id} className={`border-b border-slate-100 transition-colors ${rowBg}`}>
+                        <tr
+                          key={f.id}
+                          onClick={() => setFacturaDetalleId(facturaDetalleId === f.id ? null : f.id)}
+                          className={`border-b border-slate-100 transition-colors cursor-pointer ${facturaDetalleId === f.id ? 'fila-seleccionada' : rowBg}`}
+                          title="Ver detalle"
+                        >
                           <td className="px-3 py-2 font-medium">{f.proveedor}</td>
                           <td className="px-3 py-2 text-slate-400">{f.numero}</td>
-                          <td className="px-3 py-2">{f.concepto}</td>
-                          <td className="px-3 py-2 text-slate-500">{formatDate(f.fecha)}</td>
+                          {!facturaDetalle && <td className="px-3 py-2">{f.concepto}</td>}
+                          {!facturaDetalle && <td className="px-3 py-2 text-slate-500">{formatDate(f.fecha)}</td>}
                           <td className="px-3 py-2">
                             <div>
                               <p>{formatDate(f.vencimiento)}</p>
@@ -5414,7 +5470,7 @@ function App() {
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <button data-escritura onClick={() => { setSelectedItem(f); setShowModal('factura'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
+                            <button data-escritura onClick={(ev) => { ev.stopPropagation(); setSelectedItem(f); setShowModal('factura'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                               <Edit3 className="w-4 h-4" />
                             </button>
                           </td>
@@ -5425,6 +5481,27 @@ function App() {
                 </table>
               </div>
             </div>
+            {facturaDetalle && (
+              <div className="lg:col-span-5 xl:col-span-4">
+                <DetalleFactura
+                  factura={facturaDetalle}
+                  proveedor={proveedores.find(p => p.id === facturaDetalle.proveedor_id)}
+                  pagos={pagos}
+                  notasCredito={notasCredito}
+                  ordenesPago={ordenesPago}
+                  pagoEsDeFactura={pagoEsDeFactura}
+                  formatCurrency={formatCurrency}
+                  formatDate={formatDate}
+                  onCerrar={() => setFacturaDetalleId(null)}
+                  onEditar={(f) => { setSelectedItem(f); setShowModal('factura'); }}
+                  onPagar={(f) => { setSelectedItem({ tipo: 'factura', facturaPreseleccionada: f }); setShowModal('pago'); }}
+                  onVerProveedor={(prov) => { setFiltroProveedorFactura(String(prov.id)); setFacturaDetalleId(null); }}
+                />
+              </div>
+            )}
+            </div>
+              );
+            })()}
           </div>
         )}
 
@@ -5498,12 +5575,14 @@ function App() {
             ? empleadosActivos
             : empleadosActivos.filter(e => filtroPuestosEmpleado.includes(e.puesto));
 
+          const empleadoDetalle = empleadoDetalleId ? empleados.find(x => x.id === empleadoDetalleId) || null : null;
+
           return (
           <div className="space-y-6">
             {/* Sub-tabs: Empleados / Ex Empleados */}
             <div className="flex gap-2 border-b border-slate-200 pb-2">
               <button
-                onClick={() => setSubTabEmpleados('activos')}
+                onClick={() => { setSubTabEmpleados('activos'); setEmpleadoDetalleId(null); }}
                 className={`px-4 py-2 rounded-t-lg text-sm font-medium transition-all ${
                   subTabEmpleados === 'activos'
                     ? 'bg-blue-500 text-white'
@@ -5513,7 +5592,7 @@ function App() {
                 Empleados ({empleadosActivos.length})
               </button>
               <button
-                onClick={() => setSubTabEmpleados('ex')}
+                onClick={() => { setSubTabEmpleados('ex'); setEmpleadoDetalleId(null); }}
                 className={`px-4 py-2 rounded-t-lg text-sm font-medium transition-all ${
                   subTabEmpleados === 'ex'
                     ? 'bg-amber-500 text-white'
@@ -5604,16 +5683,17 @@ function App() {
               </div>
             </div>
 
-            <div className="glass rounded-2xl glow overflow-hidden">
+            <div className={`grid grid-cols-1 ${empleadoDetalle ? 'lg:grid-cols-12' : ''}`}>
+            <div className={`glass rounded-2xl glow overflow-hidden ${empleadoDetalle ? 'lg:col-span-7 xl:col-span-8 self-start' : ''}`}>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
                     <tr className="text-left text-slate-400 text-sm border-b border-slate-200">
                       <th className="px-5 py-4 font-medium">Nombre</th>
-                      <th className="px-5 py-4 font-medium">Documento</th>
+                      {!empleadoDetalle && <th className="px-5 py-4 font-medium">Documento</th>}
                       <th className="px-5 py-4 font-medium">Puesto</th>
-                      <th className="px-5 py-4 font-medium">Ingreso</th>
-                      <th className="px-5 py-4 font-medium">Banco</th>
+                      {!empleadoDetalle && <th className="px-5 py-4 font-medium">Ingreso</th>}
+                      {!empleadoDetalle && <th className="px-5 py-4 font-medium">Banco</th>}
                       <th className="px-5 py-4 font-medium text-right">Sueldo</th>
                       <th className="px-5 py-4 font-medium text-right">Pagado {filtroMesEmpleadosTab !== 'todos' ? `${MESES[parseInt(filtroMesEmpleadosTab)]}${filtroAnioEmpleadosTab !== 'todos' ? ' ' + filtroAnioEmpleadosTab : ''}` : ''}</th>
                       <th className="px-5 py-4 font-medium text-right">Acciones</th>
@@ -5623,7 +5703,12 @@ function App() {
                     {empleadosFiltrados.map(e => {
                       const pagadoMes = pagosPorEmpleado[e.id] || 0;
                       return (
-                        <tr key={e.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                        <tr
+                          key={e.id}
+                          onClick={() => setEmpleadoDetalleId(empleadoDetalleId === e.id ? null : e.id)}
+                          className={`border-b border-slate-100 transition-colors cursor-pointer ${empleadoDetalleId === e.id ? 'fila-seleccionada' : 'hover:bg-slate-50'}`}
+                          title="Ver detalle"
+                        >
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
                               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-600 flex items-center justify-center">
@@ -5632,17 +5717,17 @@ function App() {
                               <span className="font-medium">{e.nombre}</span>
                             </div>
                           </td>
-                          <td className="px-5 py-4 text-sm text-slate-400">{e.documento || '-'}</td>
+                          {!empleadoDetalle && <td className="px-5 py-4 text-sm text-slate-400">{e.documento || '-'}</td>}
                           <td className="px-5 py-4 text-sm">{e.puesto || '-'}</td>
-                          <td className="px-5 py-4 text-sm text-slate-400">{formatDate(e.fecha_ingreso)}</td>
-                          <td className="px-5 py-4 text-sm text-slate-400">{e.banco || '-'}</td>
+                          {!empleadoDetalle && <td className="px-5 py-4 text-sm text-slate-400">{formatDate(e.fecha_ingreso)}</td>}
+                          {!empleadoDetalle && <td className="px-5 py-4 text-sm text-slate-400">{e.banco || '-'}</td>}
                           <td className="px-5 py-4 text-right font-semibold mono">{formatCurrency(e.sueldo, false)}</td>
                           <td className="px-5 py-4 text-right">
                             <span className={`font-semibold mono ${pagadoMes > 0 ? 'text-emerald-500' : 'text-slate-300'}`}>
                               {formatCurrency(pagadoMes, false)}
                             </span>
                           </td>
-                          <td className="px-5 py-4 text-right">
+                          <td className="px-5 py-4 text-right" onClick={(ev) => ev.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
                               <button onClick={() => verHistorialSueldos(e)} className="p-2 hover:bg-emerald-100 rounded-lg transition-colors text-emerald-500" title="Historial de sueldos">
                                 <TrendingUp className="w-4 h-4" />
@@ -5661,6 +5746,20 @@ function App() {
                   </tbody>
                 </table>
               </div>
+            </div>
+            {empleadoDetalle && (
+              <div className="lg:col-span-5 xl:col-span-4">
+                <DetalleEmpleado
+                  empleado={empleadoDetalle}
+                  pagos={pagos}
+                  formatCurrency={formatCurrency}
+                  formatDate={formatDate}
+                  onCerrar={() => setEmpleadoDetalleId(null)}
+                  onEditar={(emp) => { setSelectedItem(emp); setShowModal('empleado'); }}
+                  onVerEstadisticas={(emp) => { setEmpleadoStats(emp); setFiltroStatsEmpleado('todos'); }}
+                />
+              </div>
+            )}
             </div>
 
             {/* Resumen de sueldos */}
@@ -5700,7 +5799,8 @@ function App() {
                 <p className="text-slate-400">No hay ex empleados registrados</p>
               </div>
             ) : (
-              <div className="glass rounded-2xl glow overflow-hidden">
+              <div className={`grid grid-cols-1 ${empleadoDetalle ? 'lg:grid-cols-12' : ''}`}>
+              <div className={`glass rounded-2xl glow overflow-hidden ${empleadoDetalle ? 'lg:col-span-7 xl:col-span-8 self-start' : ''}`}>
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead>
@@ -5709,13 +5809,18 @@ function App() {
                         <th className="px-5 py-4 font-medium">Puesto</th>
                         <th className="px-5 py-4 font-medium">Fecha Ingreso</th>
                         <th className="px-5 py-4 font-medium">Fecha Baja</th>
-                        <th className="px-5 py-4 font-medium">Informe</th>
+                        {!empleadoDetalle && <th className="px-5 py-4 font-medium">Informe</th>}
                         <th className="px-5 py-4 font-medium text-right">Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
                       {exEmpleados.map(e => (
-                        <tr key={e.id} className="border-b border-slate-100 hover:bg-amber-50/30 transition-colors">
+                        <tr
+                          key={e.id}
+                          onClick={() => setEmpleadoDetalleId(empleadoDetalleId === e.id ? null : e.id)}
+                          className={`border-b border-slate-100 transition-colors cursor-pointer ${empleadoDetalleId === e.id ? 'fila-seleccionada' : 'hover:bg-amber-50/30'}`}
+                          title="Ver detalle"
+                        >
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
                               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center">
@@ -5727,7 +5832,7 @@ function App() {
                           <td className="px-5 py-4 text-sm">{e.puesto || '-'}</td>
                           <td className="px-5 py-4 text-sm text-slate-400">{formatDate(e.fecha_ingreso)}</td>
                           <td className="px-5 py-4 text-sm text-amber-600 font-medium">{formatDate(e.fecha_baja)}</td>
-                          <td className="px-5 py-4">
+                          {!empleadoDetalle && <td className="px-5 py-4">
                             {e.informe_baja ? (
                               <div className="max-w-xs">
                                 <p className="text-sm text-slate-600 line-clamp-2">{e.informe_baja}</p>
@@ -5735,8 +5840,8 @@ function App() {
                             ) : (
                               <span className="text-slate-300 text-sm">Sin informe</span>
                             )}
-                          </td>
-                          <td className="px-5 py-4 text-right">
+                          </td>}
+                          <td className="px-5 py-4 text-right" onClick={(ev) => ev.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
                               <button data-escritura
                                 onClick={() => setEditandoInforme({ id: e.id, nombre: e.nombre, informe: e.informe_baja || '' })}
@@ -5777,6 +5882,20 @@ function App() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+              {empleadoDetalle && (
+                <div className="lg:col-span-5 xl:col-span-4">
+                  <DetalleEmpleado
+                    empleado={empleadoDetalle}
+                    pagos={pagos}
+                    formatCurrency={formatCurrency}
+                    formatDate={formatDate}
+                    onCerrar={() => setEmpleadoDetalleId(null)}
+                    onEditar={(emp) => { setSelectedItem(emp); setShowModal('empleado'); }}
+                    onVerEstadisticas={(emp) => { setEmpleadoStats(emp); setFiltroStatsEmpleado('todos'); }}
+                  />
+                </div>
+              )}
               </div>
             )}
             </>
