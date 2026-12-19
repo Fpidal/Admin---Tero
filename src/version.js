@@ -12,6 +12,13 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.5',
+    fecha: '19/12/26',
+    cambios: [
+      'Dashboard: tarjeta "Resultado" con ventas, gastos, resultado y food cost del último mes cerrado, y cómo va el mes en curso. "Ver detalle" abre el informe Resultado mensual',
+    ],
+  },
+  {
     version: 'V.4',
     fecha: '19/12/26',
     cambios: [

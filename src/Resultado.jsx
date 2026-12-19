@@ -65,7 +65,40 @@ const RUBROS_VENTA = [
 const esART = (nombre = '') => /^\s*ART\b/i.test(nombre);
 
 const claveMes = (fecha) => fecha ? fecha.slice(0, 7) : ''; // 'YYYY-MM'
-const claveDe = (anio, mes) => `${anio}-${String(mes + 1).padStart(2, '0')}`;
+export const claveDe = (anio, mes) => `${anio}-${String(mes + 1).padStart(2, '0')}`;
+
+// Gastos por mes, grupo y rubro: m['YYYY-MM'][grupo][rubro] = monto. La usan el informe y el Dashboard.
+export function calcularGastos(facturas, notasCredito, pagos, proveedores) {
+  // categoría -> [grupo, rubro]
+  const destino = {};
+  GRUPOS_GASTO.forEach(g => g.rubros.forEach(r => r.categorias.forEach(c => { destino[c] = [g.id, r.label]; })));
+  const provs = Object.fromEntries(proveedores.map(p => [p.id, p]));
+  const ubicar = (proveedorId) => {
+    const p = provs[proveedorId];
+    if (p && esART(p.nombre)) return ['personal', 'ART'];
+    return destino[p?.categoria] || ['otros', 'Sin categoría'];
+  };
+
+  // m[clave][grupo][rubro] = monto
+  const m = {};
+  const sumar = (clave, grupo, rubro, monto) => {
+    if (!clave || !monto) return;
+    const g = ((m[clave] ??= {})[grupo] ??= {});
+    g[rubro] = (g[rubro] || 0) + monto;
+  };
+  // Proveedores: por fecha de factura (lo comprado en el mes), menos las NC del mes
+  facturas.forEach(f => { const [g, r] = ubicar(f.proveedor_id); sumar(claveMes(f.fecha), g, r, parseFloat(f.monto) || 0); });
+  notasCredito.forEach(n => { const [g, r] = ubicar(n.proveedor_id); sumar(claveMes(n.fecha), g, r, -(parseFloat(n.monto) || 0)); });
+  // Personal: lo pagado a empleados en el mes, por concepto
+  pagos.filter(p => p.tipo === 'sueldo').forEach(p => {
+    const c = conceptoDePago(p.descripcion);
+    sumar(claveMes(p.fecha), 'personal', c === 'Eventos' ? 'Extras eventos' : c, parseFloat(p.monto) || 0);
+  });
+  return m;
+}
+export const totalGrupoMes = (datos, clave, grupo) => Object.values(datos[clave]?.[grupo] || {}).reduce((s, v) => s + v, 0);
+export const totalGastosMes = (datos, clave) => GRUPOS_GASTO.reduce((s, g) => s + totalGrupoMes(datos, clave, g.id), 0);
+export const totalVentasMes = (ventas, clave) => ['mediodia', 'noche', 'eventos'].reduce((s, r) => s + (ventas.meses[clave]?.[r] || 0), 0);
 
 // Ventas ficticias para el modo demo
 const ventasDemo = () => {
@@ -79,7 +112,7 @@ const ventasDemo = () => {
 };
 
 // Trae las ventas de Tero desde Gajo (vía /api/ventas, que corre en el servidor)
-function useVentasGajo() {
+export function useVentasGajo() {
   const [estado, setEstado] = useState({ cargando: true, meses: {}, ultima: null, error: null });
   useEffect(() => {
     let vivo = true;
@@ -103,9 +136,10 @@ function useVentasGajo() {
   return estado;
 }
 
-export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, formatCurrency, formatDate }) {
+export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, formatCurrency, formatDate, mesInicial }) {
   const hoy = new Date();
-  const [fin, setFin] = useState({ anio: hoy.getFullYear(), mes: hoy.getMonth() });
+  // mesInicial: { anio, mes } — desde el Dashboard abre en el último mes cerrado
+  const [fin, setFin] = useState(mesInicial || { anio: hoy.getFullYear(), mes: hoy.getMonth() });
   const [abiertos, setAbiertos] = useState({});
   const ventas = useVentasGajo();
   const hayVentas = !ventas.cargando && !ventas.error;
@@ -116,34 +150,7 @@ export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, form
     return { clave: claveDe(d.getFullYear(), d.getMonth()), corto: MESES_CORTOS[d.getMonth()], anio: d.getFullYear(), mes: d.getMonth() };
   }), [fin]);
 
-  const datos = useMemo(() => {
-    // categoría -> [grupo, rubro]
-    const destino = {};
-    GRUPOS_GASTO.forEach(g => g.rubros.forEach(r => r.categorias.forEach(c => { destino[c] = [g.id, r.label]; })));
-    const provs = Object.fromEntries(proveedores.map(p => [p.id, p]));
-    const ubicar = (proveedorId) => {
-      const p = provs[proveedorId];
-      if (p && esART(p.nombre)) return ['personal', 'ART'];
-      return destino[p?.categoria] || ['otros', 'Sin categoría'];
-    };
-
-    // m[clave][grupo][rubro] = monto
-    const m = {};
-    const sumar = (clave, grupo, rubro, monto) => {
-      if (!clave || !monto) return;
-      const g = ((m[clave] ??= {})[grupo] ??= {});
-      g[rubro] = (g[rubro] || 0) + monto;
-    };
-    // Proveedores: por fecha de factura (lo comprado en el mes), menos las NC del mes
-    facturas.forEach(f => { const [g, r] = ubicar(f.proveedor_id); sumar(claveMes(f.fecha), g, r, parseFloat(f.monto) || 0); });
-    notasCredito.forEach(n => { const [g, r] = ubicar(n.proveedor_id); sumar(claveMes(n.fecha), g, r, -(parseFloat(n.monto) || 0)); });
-    // Personal: lo pagado a empleados en el mes, por concepto
-    pagos.filter(p => p.tipo === 'sueldo').forEach(p => {
-      const c = conceptoDePago(p.descripcion);
-      sumar(claveMes(p.fecha), 'personal', c === 'Eventos' ? 'Extras eventos' : c, parseFloat(p.monto) || 0);
-    });
-    return m;
-  }, [facturas, notasCredito, pagos, proveedores]);
+  const datos = useMemo(() => calcularGastos(facturas, notasCredito, pagos, proveedores), [facturas, notasCredito, pagos, proveedores]);
 
   const totalGrupo = (clave, grupo) => Object.values(datos[clave]?.[grupo] || {}).reduce((s, v) => s + v, 0);
   const totalGastos = (clave) => GRUPOS_GASTO.reduce((s, g) => s + totalGrupo(clave, g.id), 0);
@@ -318,6 +325,58 @@ export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, form
         Personal: lo pagado a empleados en el mes (sueldos, anticipos, extras de eventos, aguinaldo) más la ART.
         Los rubros del food cost son los mismos de Gajo.
       </p>
+    </div>
+  );
+}
+
+// Tarjeta del Dashboard: resultado del último mes cerrado y cómo va el mes en curso.
+// Se muestra el mes cerrado porque las facturas de alquiler, servicios e impuestos llegan
+// tarde: el mes en curso siempre parecería mejor de lo que es.
+export function ResultadoResumen({ facturas, notasCredito, pagos, proveedores, formatCurrency, onVerDetalle }) {
+  // onVerDetalle({ anio, mes }) recibe el mes cerrado que se está mostrando
+  const ventas = useVentasGajo();
+  const datos = useMemo(() => calcularGastos(facturas, notasCredito, pagos, proveedores), [facturas, notasCredito, pagos, proveedores]);
+  const hoy = new Date();
+  const ant = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+  const cerrado = claveDe(ant.getFullYear(), ant.getMonth());
+  const enCurso = claveDe(hoy.getFullYear(), hoy.getMonth());
+
+  const vC = totalVentasMes(ventas, cerrado);
+  const gC = totalGastosMes(datos, cerrado);
+  const rC = vC - gC;
+  const pct = (v, t) => t > 0 ? `${((v / t) * 100).toFixed(1).replace('.', ',')}%` : '—';
+  const hayVentas = !ventas.cargando && !ventas.error && vC > 0;
+  const vA = totalVentasMes(ventas, enCurso);
+
+  const Cifra = ({ label, valor, nota, clase = 'text-slate-800' }) => (
+    <div className="min-w-0">
+      <p className="text-[11px] text-slate-500">{label}</p>
+      <p className={`text-base font-semibold mono truncate ${clase}`}>{valor}</p>
+      {nota && <p className="text-[10px] text-slate-500 truncate">{nota}</p>}
+    </div>
+  );
+
+  return (
+    <div className="glass rounded-2xl p-4 glow">
+      <div className="flex items-baseline justify-between mb-3">
+        <h3 className="text-sm font-semibold">Resultado de {MESES[ant.getMonth()].toLowerCase()}</h3>
+        <button onClick={() => onVerDetalle({ anio: ant.getFullYear(), mes: ant.getMonth() })} className="text-[11px] text-blue-600 hover:underline">Ver detalle →</button>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Cifra label="Ventas" valor={ventas.cargando ? '…' : hayVentas ? formatCurrency(vC, false) : '—'} nota="de Gajo" />
+        <Cifra label="Gastos" valor={formatCurrency(gC, false)} nota={hayVentas ? `${pct(gC, vC)} de las ventas` : null} />
+        <Cifra label="Resultado" valor={hayVentas ? formatCurrency(rC, false) : '—'} nota={hayVentas ? `margen ${pct(rC, vC)}` : null}
+          clase={hayVentas && rC < 0 ? 'text-red-600 font-bold' : 'text-slate-900 font-bold'} />
+        <Cifra label="Food cost" valor={hayVentas ? pct(totalGrupoMes(datos, cerrado, 'variables'), vC) : '—'}
+          nota={hayVentas ? `personal ${pct(totalGrupoMes(datos, cerrado, 'personal'), vC)}` : null} />
+      </div>
+      {ventas.error ? (
+        <p className="text-[11px] text-slate-500 mt-3 pt-2 border-t border-slate-200">Ventas: {ventas.error}</p>
+      ) : !ventas.cargando && vA > 0 && (
+        <p className="text-[11px] text-slate-500 mt-3 pt-2 border-t border-slate-200">
+          {MESES[hoy.getMonth()]} en curso ({hoy.getDate()} días): ventas {formatCurrency(vA, false)} · food cost {pct(totalGrupoMes(datos, enCurso, 'variables'), vA)}
+        </p>
+      )}
     </div>
   );
 }

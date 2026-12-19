@@ -9,6 +9,9 @@
 - Paneles de detalle en Facturas (pestaña Proveedor, pagar varias juntas) y Empleados (pactado vs pagado)
 - Pagos por semana en el Dashboard
 
+## ✅ V.5 (19/12/26)
+- Dashboard: tarjeta Resultado del último mes cerrado (ventas, gastos, resultado, food cost) y avance del mes en curso
+
 ## ✅ V.4 (19/12/26)
 - Informe Resultado mensual: ventas de Gajo menos gastos por tipo (food cost, personal, fijos, impuestos, otros)
 - Categoría de proveedor "Gastos bancarios"

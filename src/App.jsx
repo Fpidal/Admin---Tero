@@ -13,7 +13,7 @@ import { LoginScreen, ElegirClave, SinAcceso, SeccionUsuarios } from './Acceso';
 import { seccionesDePerfil, nombreRol } from './secciones';
 import { DetalleFactura, DetalleEmpleado, conceptoDePago, cuentaParaSueldo } from './Detalles';
 import { PagosSemanales } from './Graficos';
-import { GastosPorTipo } from './Resultado';
+import { GastosPorTipo, ResultadoResumen } from './Resultado';
 import { APP_VERSION, APP_FECHA, CHANGELOG } from './version';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -2473,6 +2473,7 @@ function App() {
 
   // Filtros Informes
   const [informeActivo, setInformeActivo] = useState('saldo-proveedor');
+  const [mesInicialResultado, setMesInicialResultado] = useState(null); // al abrir Resultado mensual desde el Dashboard
   const [filtroMesInforme, setFiltroMesInforme] = useState('todos');
   const [filtroAnioInforme, setFiltroAnioInforme] = useState(new Date().getFullYear().toString());
 
@@ -4427,6 +4428,12 @@ function App() {
                     )}
                   </div>
                 </div>
+
+                {/* Resultado del último mes cerrado (ventas de Gajo − gastos). Solo para quien ve Informes */}
+                {seccionesPermitidas.includes('informes') && (
+                  <ResultadoResumen facturas={facturas} notasCredito={notasCredito} pagos={pagos} proveedores={proveedores} formatCurrency={formatCurrency}
+                    onVerDetalle={(mes) => { setMesInicialResultado(mes); setActiveTab('informes'); setInformeActivo('gastos-tipo'); window.scrollTo(0, 0); }} />
+                )}
 
                 {/* Pagos por semana: para comparar la semana con la anterior y con el promedio */}
                 <div className="glass rounded-2xl p-4 glow">
@@ -6976,7 +6983,7 @@ function App() {
                   ].map(tab => (
                     <button
                       key={tab.id}
-                      onClick={() => setInformeActivo(tab.id)}
+                      onClick={() => { setInformeActivo(tab.id); setMesInicialResultado(null); }}
                       className={`text-left py-2 text-sm lg:border-b border-slate-200 transition-colors ${
                         informeActivo === tab.id
                           ? 'font-semibold text-slate-900 lg:pl-2 lg:border-l-2 lg:border-l-red-500'
@@ -6994,7 +7001,7 @@ function App() {
             <section className="lg:col-span-9 lg:pl-6 space-y-4 min-w-0">
             {/* INFORME: Resultado mensual (ventas de Gajo − gastos por tipo) */}
             {informeActivo === 'gastos-tipo' && (
-              <GastosPorTipo facturas={facturas} notasCredito={notasCredito} pagos={pagos} proveedores={proveedores} formatCurrency={formatCurrency} formatDate={formatDate} />
+              <GastosPorTipo key={mesInicialResultado ? `${mesInicialResultado.anio}-${mesInicialResultado.mes}` : 'actual'} mesInicial={mesInicialResultado} facturas={facturas} notasCredito={notasCredito} pagos={pagos} proveedores={proveedores} formatCurrency={formatCurrency} formatDate={formatDate} />
             )}
 
             {/* INFORME: Saldo por Proveedor */}
