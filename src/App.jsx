@@ -2860,7 +2860,7 @@ function App() {
   const puedeSincronizarGajo = !demoMode && !MODO_PRUEBA && ['superadmin', 'administrador'].includes(perfil?.rol) && perfil?.activo;
   const sincronizarProveedoresGajo = async () => {
     const r = await llamarProveedoresGajo('sincronizar');
-    if (!r.error && r.creadosAdmin?.length) await fetchProveedores();
+    if (!r.error && (r.creadosAdmin?.length || r.completados?.some(p => p.enAdmin.length))) await fetchProveedores();
     return r;
   };
   // Al entrar: traer de Gajo los proveedores dados de alta allá (una vez por sesión)
@@ -2902,12 +2902,18 @@ function App() {
   };
 
   const updateProveedor = async (id, proveedor) => {
-    console.log('Actualizando proveedor:', id, proveedor);
+    const anterior = proveedores.find(p => p.id === id);
     const { data, error } = await supabase.from('proveedores').update(proveedor).eq('id', id).select();
-    console.log('Respuesta Supabase:', { data, error });
     if (error) {
       console.error('Error completo:', JSON.stringify(error, null, 2));
     } else {
+      // Copiar a Gajo solo los campos que cambiaron
+      const normal = (v) => (v === undefined || v === null ? '' : String(v).trim());
+      const campos = Object.keys(proveedor).filter(c => normal(proveedor[c]) !== normal(anterior?.[c]));
+      if (puedeSincronizarGajo && campos.length) {
+        const r = await llamarProveedoresGajo('actualizar', { id, campos });
+        if (r.error) console.warn('No se pudo copiar el cambio a Gajo:', r.error);
+      }
       await fetchProveedores();
       setShowModal(null);
       setSelectedItem(null);
@@ -5678,9 +5684,11 @@ function App() {
                       const r = await sincronizarProveedoresGajo();
                       setSincronizandoGajo(false);
                       if (r.error) { setMensajeGajo(`No se pudo sincronizar: ${r.error}`); return; }
-                      const n1 = r.creadosAdmin?.length || 0, n2 = r.creadosGajo?.length || 0;
-                      setMensajeGajo(n1 || n2
-                        ? [n1 && `Traídos de Gajo: ${r.creadosAdmin.map(p => `${p.codigo} ${p.nombre}`).join(', ')}`, n2 && `Enviados a Gajo: ${r.creadosGajo.map(p => `${p.codigo} ${p.nombre}`).join(', ')}`].filter(Boolean).join(' · ')
+                      const n1 = r.creadosAdmin?.length || 0, n2 = r.creadosGajo?.length || 0, n3 = r.completados?.length || 0;
+                      setMensajeGajo(n1 || n2 || n3
+                        ? [n1 && `Traídos de Gajo (${n1}): ${r.creadosAdmin.map(p => `${p.codigo} ${p.nombre}`).join(', ')}`,
+                           n2 && `Enviados a Gajo (${n2}): ${r.creadosGajo.map(p => `${p.codigo} ${p.nombre}`).join(', ')}`,
+                           n3 && `Datos completados (${n3}): ${r.completados.map(p => `${p.nombre} (${[...p.enAdmin, ...p.enGajo].join(', ')})`).join('; ')}`].filter(Boolean).join(' · ')
                         : 'Admin y Gajo tienen los mismos proveedores');
                     }}
                     className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition-all text-sm disabled:opacity-50"
