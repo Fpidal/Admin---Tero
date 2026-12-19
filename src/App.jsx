@@ -2838,20 +2838,62 @@ function App() {
     };
   }, [demoMode]);
 
+  // ---- Proveedores compartidos con Gajo (misma lista y mismos códigos; ver api/proveedores-gajo.js) ----
+  const llamarProveedoresGajo = async (accion, datos = {}) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch('/api/proveedores-gajo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
+        body: JSON.stringify({ accion, ...datos }),
+      });
+      const cuerpo = await res.json().catch(() => null);
+      if (!cuerpo) return { error: 'La conexión con Gajo funciona en el sistema publicado' };
+      if (!res.ok) return { error: cuerpo.error || `Error ${res.status}` };
+      return cuerpo;
+    } catch {
+      return { error: 'No se pudo conectar con el servidor' };
+    }
+  };
+  const [sincronizandoGajo, setSincronizandoGajo] = useState(false);
+  const [mensajeGajo, setMensajeGajo] = useState('');
+  const puedeSincronizarGajo = !demoMode && !MODO_PRUEBA && ['superadmin', 'administrador'].includes(perfil?.rol) && perfil?.activo;
+  const sincronizarProveedoresGajo = async () => {
+    const r = await llamarProveedoresGajo('sincronizar');
+    if (!r.error && r.creadosAdmin?.length) await fetchProveedores();
+    return r;
+  };
+  // Al entrar: traer de Gajo los proveedores dados de alta allá (una vez por sesión)
+  useEffect(() => {
+    if (!puedeSincronizarGajo) return;
+    sincronizarProveedoresGajo().then(r => { if (r.error) console.warn('Proveedores Gajo:', r.error); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [puedeSincronizarGajo]);
+
   // CRUD Proveedores
   const createProveedor = async (proveedor) => {
-    // Generar código automático PROV-0001, PROV-0002, etc.
+    // Código automático PROV-0001, PROV-0002, etc. El próximo libre se pide al servidor, que mira
+    // Admin y Gajo: así un proveedor nuevo nunca repite un código que ya usa el otro sistema.
     const codigosExistentes = proveedores
       .map(p => p.codigo)
       .filter(c => c && c.startsWith('PROV-'))
       .map(c => parseInt(c.replace('PROV-', '')) || 0);
     const maxCodigo = codigosExistentes.length > 0 ? Math.max(...codigosExistentes) : 0;
-    const nuevoCodigo = `PROV-${String(maxCodigo + 1).padStart(4, '0')}`;
+    let nuevoCodigo = `PROV-${String(maxCodigo + 1).padStart(4, '0')}`;
+    if (puedeSincronizarGajo) {
+      const r = await llamarProveedoresGajo('siguiente_codigo');
+      if (r.codigo) nuevoCodigo = r.codigo;
+    }
 
     const { data, error } = await supabase.from('proveedores').insert([{ ...proveedor, codigo: nuevoCodigo }]).select();
     if (error) {
       console.error('Error:', error);
     } else {
+      // Darlo de alta también en Gajo. Si falla, se reintenta solo en la próxima sincronización.
+      if (puedeSincronizarGajo && data?.[0]?.id) {
+        const r = await llamarProveedoresGajo('enviar', { id: data[0].id });
+        if (r.error) console.warn('No se pudo copiar a Gajo (se reintenta al sincronizar):', r.error);
+      }
       await fetchProveedores();
       setShowModal(null);
       setSelectedItem(null);
@@ -5627,6 +5669,26 @@ function App() {
                   <Printer className="w-4 h-4" />
                   Informe
                 </button>
+                {puedeSincronizarGajo && (
+                  <button data-escritura
+                    disabled={sincronizandoGajo}
+                    title="Trae de Gajo los proveedores dados de alta allá y envía a Gajo los nuevos de acá (se comparan por código)"
+                    onClick={async () => {
+                      setSincronizandoGajo(true);
+                      const r = await sincronizarProveedoresGajo();
+                      setSincronizandoGajo(false);
+                      if (r.error) { setMensajeGajo(`No se pudo sincronizar: ${r.error}`); return; }
+                      const n1 = r.creadosAdmin?.length || 0, n2 = r.creadosGajo?.length || 0;
+                      setMensajeGajo(n1 || n2
+                        ? [n1 && `Traídos de Gajo: ${r.creadosAdmin.map(p => `${p.codigo} ${p.nombre}`).join(', ')}`, n2 && `Enviados a Gajo: ${r.creadosGajo.map(p => `${p.codigo} ${p.nombre}`).join(', ')}`].filter(Boolean).join(' · ')
+                        : 'Admin y Gajo tienen los mismos proveedores');
+                    }}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition-all text-sm disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${sincronizandoGajo ? 'animate-spin' : ''}`} />
+                    Sincronizar con Gajo
+                  </button>
+                )}
                 <button data-escritura
                   onClick={() => { setSelectedItem(null); setShowModal('proveedor'); }}
                   className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium hover:from-blue-600 hover:to-blue-700 transition-all text-sm"
@@ -5636,6 +5698,13 @@ function App() {
                 </button>
               </div>
             </div>
+
+            {mensajeGajo && (
+              <p className="text-xs text-slate-600 border border-slate-200 rounded-lg px-3 py-2 bg-tarjeta flex justify-between gap-3">
+                <span>{mensajeGajo}</span>
+                <button onClick={() => setMensajeGajo('')} className="text-slate-400 hover:text-slate-900">✕</button>
+              </p>
+            )}
 
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {proveedores

@@ -12,6 +12,14 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.6',
+    fecha: '19/12/26',
+    cambios: [
+      'Proveedores compartidos con Gajo: mismos códigos en los dos sistemas. Un proveedor dado de alta en Admin se crea también en Gajo, y los que se dan de alta en Gajo aparecen solos en Admin',
+      'Proveedores: botón "Sincronizar con Gajo" para traer o enviar los que falten en el momento',
+    ],
+  },
+  {
     version: 'V.5',
     fecha: '19/12/26',
     cambios: [
