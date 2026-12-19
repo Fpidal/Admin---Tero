@@ -12,6 +12,13 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.10',
+    fecha: '19/12/26',
+    cambios: [
+      'Facturas: la lista muestra arriba las últimas cargadas (antes ordenaba por vencimiento, de la más vieja a la más nueva)',
+    ],
+  },
+  {
     version: 'V.9',
     fecha: '19/12/26',
     cambios: [

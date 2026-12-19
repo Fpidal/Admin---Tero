@@ -4165,7 +4165,9 @@ function App() {
         }
 
         return matchSearch && matchEstado && matchProveedor && matchAnio && matchMes && matchFechaFactura;
-      });
+      })
+      // Lo último cargado arriba (el id crece con cada alta, también las que llegan de Gajo)
+      .sort((a, b) => b.id - a.id);
   }, [facturas, searchTerm, filtroEstado, filtroProveedorFactura, filtroAnioFactura, filtroMesFactura, filtroMesFechaFactura, pagosPorFactura, pagosPendientesPorFactura, ncPorFactura]);
 
   const getDiasVencimiento = (vencimiento) => {
