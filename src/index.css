@@ -270,3 +270,7 @@ html, body {
 .mono {
   word-break: keep-all;
 }
+
+/* Rol control (solo consulta): se ocultan los botones que cargan, editan o borran.
+   Se marcan con data-escritura en App.jsx. La base igual rechaza cualquier escritura. */
+.solo-consulta [data-escritura] { display: none !important; }

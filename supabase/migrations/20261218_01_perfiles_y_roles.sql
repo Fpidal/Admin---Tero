@@ -75,7 +75,10 @@ grant execute on function public.es_superadmin()  to authenticated;
 -- perfiles: GRANT + RLS + policy
 -- ⚠️ anon no recibe nada.
 -- ------------------------------------------------------------
+-- Los default privileges de Supabase le dan TODO a authenticated al crear la tabla
+-- (incluido TRUNCATE, que no pasa por RLS): se revoca y se deja solo SELECT.
 revoke all on public.perfiles from anon;
+revoke all on public.perfiles from authenticated;
 grant select on public.perfiles to authenticated;
 grant select, insert, update, delete on public.perfiles to service_role;
 

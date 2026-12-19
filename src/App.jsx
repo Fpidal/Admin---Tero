@@ -2326,6 +2326,9 @@ function ModalNotaCredito({ nota, proveedores, facturas, onClose, onSave, onDele
   );
 }
 
+// Modales que cargan o modifican datos: el rol control no los abre
+const MODALES_ESCRITURA = ['cliente', 'cobro', 'edit-pago', 'empleado', 'factura', 'factura-venta', 'nc-venta', 'nota-credito', 'pago', 'proveedor'];
+
 function App() {
   // Detectar modo demo
   const [demoMode] = useState(() => isDemoMode());
@@ -2401,7 +2404,12 @@ function App() {
   const [cobrosExpandidos, setCobrosExpandidos] = useState([]); // IDs de facturas expandidas en cobros
 
   // Modales
-  const [showModal, setShowModal] = useState(null); // 'proveedor', 'factura', 'empleado', 'pago'
+  const [showModal, setShowModalRaw] = useState(null); // 'proveedor', 'factura', 'empleado', 'pago'
+  // Rol control: los formularios de carga/edición no se abren (los informes sí)
+  const setShowModal = (m) => {
+    if (perfil?.rol === 'control' && MODALES_ESCRITURA.includes(m)) return;
+    setShowModalRaw(m);
+  };
   const [changelogOpen, setChangelogOpen] = useState(false); // modal de Novedades (historial de versiones)
 
   // Cerrar Novedades con Escape. Solo escucha mientras el modal está abierto.
@@ -4060,7 +4068,7 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className={`min-h-screen${esSoloConsulta ? ' solo-consulta' : ''}`}>
       {/* Banner Modo Demo */}
       {demoMode && (
         <div className="bg-gradient-to-r from-amber-500 to-orange-500 text-white text-center py-2 text-sm font-medium sticky top-0 z-50 shadow-md">
@@ -4719,7 +4727,7 @@ function App() {
                   </div>
                   <div className="flex items-center gap-1.5 ml-auto">
                     {facturasVenta.some(f => !f.monto || parseFloat(f.monto) === 0) && (
-                      <button
+                      <button data-escritura
                         onClick={corregirFacturasSinMonto}
                         className="flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-700 font-medium hover:bg-amber-100 transition-all text-xs"
                         title="Corregir facturas con Total = $0"
@@ -4728,7 +4736,7 @@ function App() {
                         Corregir
                       </button>
                     )}
-                    <button
+                    <button data-escritura
                       onClick={recalcularEstadosFacturasVenta}
                       className="flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 font-medium hover:bg-slate-100 transition-all text-xs"
                       title="Recalcular estados de facturas según cobros"
@@ -4736,7 +4744,7 @@ function App() {
                       <RefreshCw className="w-3 h-3" />
                       Recalcular
                     </button>
-                    <button
+                    <button data-escritura
                       onClick={() => { setSelectedItem(null); setShowModal('factura-venta'); }}
                       className="flex items-center gap-1 px-2 py-1 rounded-lg bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium hover:from-blue-600 hover:to-blue-700 transition-all text-xs"
                     >
@@ -4805,10 +4813,10 @@ function App() {
                                   <span className={saldoFactura > 0 ? 'text-amber-600' : 'text-slate-400'}>{formatCurrency(saldoFactura, false)}</span>
                                 </td>
                                 <td className="px-3 py-2.5 text-right">
-                                  <button onClick={() => { setSelectedItem(f); setModalSubtotal(formatInputMonto(f.subtotal || f.monto || 0)); setModalIva(f.iva_porcentaje?.toString() || '21'); setShowModal('factura-venta'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
+                                  <button data-escritura onClick={() => { setSelectedItem(f); setModalSubtotal(formatInputMonto(f.subtotal || f.monto || 0)); setModalIva(f.iva_porcentaje?.toString() || '21'); setShowModal('factura-venta'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
-                                  <button onClick={() => deleteFacturaVenta(f.id)} className="p-1.5 hover:bg-red-100 rounded-lg transition-colors text-red-500" title="Eliminar">
+                                  <button data-escritura onClick={() => deleteFacturaVenta(f.id)} className="p-1.5 hover:bg-red-100 rounded-lg transition-colors text-red-500" title="Eliminar">
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 </td>
@@ -4832,7 +4840,7 @@ function App() {
                     <p className="text-xs text-slate-500">Total NC</p>
                     <p className="text-lg font-bold text-red-500 mono">{formatCurrency(notasCreditoVenta.reduce((sum, nc) => sum + (parseFloat(nc.monto) || 0), 0))}</p>
                   </div>
-                  <button
+                  <button data-escritura
                     onClick={() => { setSelectedItem(null); setModalClienteId(null); setModalFacturaId(''); setShowModal('nc-venta'); }}
                     className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-red-500 to-red-600 text-white font-medium hover:from-red-600 hover:to-red-700 transition-all text-sm"
                   >
@@ -4872,10 +4880,10 @@ function App() {
                                 <td className="px-3 py-2.5 text-right font-semibold mono text-red-500 text-xs">{formatCurrency(nc.monto)}</td>
                                 <td className="px-3 py-2.5">
                                   <div className="flex justify-center gap-1">
-                                    <button onClick={() => { setSelectedItem(nc); setModalClienteId(nc.cliente_id); setModalFacturaId(nc.factura_venta_id || ''); setShowModal('nc-venta'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
+                                    <button data-escritura onClick={() => { setSelectedItem(nc); setModalClienteId(nc.cliente_id); setModalFacturaId(nc.factura_venta_id || ''); setShowModal('nc-venta'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                                       <Edit3 className="w-3.5 h-3.5 text-slate-400" />
                                     </button>
-                                    <button onClick={() => deleteNotaCreditoVenta(nc.id)} className="p-1.5 hover:bg-red-50 rounded-lg transition-colors" title="Eliminar">
+                                    <button data-escritura onClick={() => deleteNotaCreditoVenta(nc.id)} className="p-1.5 hover:bg-red-50 rounded-lg transition-colors" title="Eliminar">
                                       <Trash2 className="w-3.5 h-3.5 text-red-400" />
                                     </button>
                                   </div>
@@ -4901,7 +4909,7 @@ function App() {
                   </div>
                   <div className="flex gap-2">
                     {cobros.some(c => !c.factura_venta_id || c.factura_venta_id === 0 || c.factura_venta_id === '0' || c.factura_venta_id === '') && (
-                      <button
+                      <button data-escritura
                         onClick={sincronizarCobrosConFacturas}
                         className="flex items-center gap-2 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-700 font-medium hover:bg-amber-100 transition-all text-sm"
                         title="Asociar cobros antiguos a sus facturas"
@@ -4910,7 +4918,7 @@ function App() {
                         Sincronizar
                       </button>
                     )}
-                    <button
+                    <button data-escritura
                       onClick={() => { setSelectedItem(null); setShowModal('cobro'); }}
                       className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-medium hover:from-emerald-600 hover:to-emerald-700 transition-all text-sm"
                     >
@@ -4945,10 +4953,10 @@ function App() {
                               </div>
                               <div className="flex items-center gap-3">
                                 <span className="font-bold text-emerald-600 mono">{formatCurrency(c.monto, false)}</span>
-                                <button onClick={() => { setSelectedItem(c); setShowModal('cobro'); }} className="p-1.5 hover:bg-blue-100 rounded-lg transition-colors" title="Editar / Asignar factura">
+                                <button data-escritura onClick={() => { setSelectedItem(c); setShowModal('cobro'); }} className="p-1.5 hover:bg-blue-100 rounded-lg transition-colors" title="Editar / Asignar factura">
                                   <Edit3 className="w-4 h-4 text-blue-500" />
                                 </button>
-                                <button onClick={() => deleteCobro(c.id)} className="p-1.5 hover:bg-red-100 rounded-lg transition-colors" title="Eliminar">
+                                <button data-escritura onClick={() => deleteCobro(c.id)} className="p-1.5 hover:bg-red-100 rounded-lg transition-colors" title="Eliminar">
                                   <Trash2 className="w-4 h-4 text-red-400" />
                                 </button>
                               </div>
@@ -5016,10 +5024,10 @@ function App() {
                                   </div>
                                   <div className="flex items-center gap-2">
                                     <span className="font-semibold text-emerald-600 text-xs mono">{formatCurrency(c.monto, false)}</span>
-                                    <button onClick={(e) => { e.stopPropagation(); setSelectedItem(c); setShowModal('cobro'); }} className="p-1 hover:bg-slate-200 rounded transition-colors" title="Editar">
+                                    <button data-escritura onClick={(e) => { e.stopPropagation(); setSelectedItem(c); setShowModal('cobro'); }} className="p-1 hover:bg-slate-200 rounded transition-colors" title="Editar">
                                       <Edit3 className="w-3 h-3 text-slate-400" />
                                     </button>
-                                    <button onClick={(e) => { e.stopPropagation(); deleteCobro(c.id); }} className="p-1 hover:bg-red-100 rounded transition-colors" title="Eliminar">
+                                    <button data-escritura onClick={(e) => { e.stopPropagation(); deleteCobro(c.id); }} className="p-1 hover:bg-red-100 rounded transition-colors" title="Eliminar">
                                       <Trash2 className="w-3 h-3 text-red-400" />
                                     </button>
                                   </div>
@@ -5048,7 +5056,7 @@ function App() {
                       <Printer className="w-4 h-4" />
                       Informe
                     </button>
-                    <button
+                    <button data-escritura
                       onClick={() => { setSelectedItem(null); setShowModal('cliente'); }}
                       className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 text-white font-medium hover:from-purple-600 hover:to-purple-700 transition-all text-sm"
                     >
@@ -5070,10 +5078,10 @@ function App() {
                             {c.codigo && <p className="text-xs text-slate-400 font-mono">ID: {c.codigo}</p>}
                           </div>
                           <div className="flex gap-1">
-                            <button onClick={() => { setSelectedItem(c); setShowModal('cliente'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
+                            <button data-escritura onClick={() => { setSelectedItem(c); setShowModal('cliente'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
-                            <button onClick={() => deleteCliente(c.id)} className="p-1.5 hover:bg-red-100 rounded-lg transition-colors text-red-500" title="Eliminar">
+                            <button data-escritura onClick={() => deleteCliente(c.id)} className="p-1.5 hover:bg-red-100 rounded-lg transition-colors text-red-500" title="Eliminar">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
@@ -5275,21 +5283,21 @@ function App() {
 
                 {/* Botones de acción a la derecha */}
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <button
+                  <button data-escritura
                     onClick={() => { setSelectedItem(null); setShowModal('factura'); }}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium hover:from-blue-600 hover:to-blue-700 transition-all text-sm whitespace-nowrap"
                   >
                     <Plus className="w-4 h-4" />
                     Nueva Factura
                   </button>
-                  <button
+                  <button data-escritura
                     onClick={() => { setSelectedItem({ tipo: 'factura' }); setShowModal('pago'); }}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 text-white font-medium hover:from-emerald-600 hover:to-emerald-700 transition-all text-sm whitespace-nowrap"
                   >
                     <DollarSign className="w-4 h-4" />
                     Reg. Pago
                   </button>
-                  <button
+                  <button data-escritura
                     onClick={async () => {
                       if (confirm('¿Corregir facturas marcadas como pagadas que tienen saldo pendiente?')) {
                         const result = await corregirEstadosFacturas();
@@ -5402,7 +5410,7 @@ function App() {
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <button onClick={() => { setSelectedItem(f); setShowModal('factura'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
+                            <button data-escritura onClick={() => { setSelectedItem(f); setShowModal('factura'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                               <Edit3 className="w-4 h-4" />
                             </button>
                           </td>
@@ -5437,7 +5445,7 @@ function App() {
                   <Printer className="w-4 h-4" />
                   Informe
                 </button>
-                <button
+                <button data-escritura
                   onClick={() => { setSelectedItem(null); setShowModal('proveedor'); }}
                   className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium hover:from-blue-600 hover:to-blue-700 transition-all text-sm"
                 >
@@ -5582,7 +5590,7 @@ function App() {
                     </div>
                   )}
                 </div>
-                <button
+                <button data-escritura
                   onClick={() => { setSelectedItem(null); setShowModal('empleado'); }}
                   className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium hover:from-blue-600 hover:to-blue-700 transition-all text-sm"
                 >
@@ -5638,7 +5646,7 @@ function App() {
                               <button onClick={() => { setEmpleadoStats(e); setFiltroStatsEmpleado('todos'); }} className="p-2 hover:bg-blue-100 rounded-lg transition-colors text-blue-500" title="Ver pagos">
                                 <BarChart3 className="w-4 h-4" />
                               </button>
-                              <button onClick={() => { setSelectedItem(e); setShowModal('empleado'); }} className="p-2 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
+                              <button data-escritura onClick={() => { setSelectedItem(e); setShowModal('empleado'); }} className="p-2 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                                 <Edit3 className="w-4 h-4" />
                               </button>
                             </div>
@@ -5726,7 +5734,7 @@ function App() {
                           </td>
                           <td className="px-5 py-4 text-right">
                             <div className="flex items-center justify-end gap-1">
-                              <button
+                              <button data-escritura
                                 onClick={() => setEditandoInforme({ id: e.id, nombre: e.nombre, informe: e.informe_baja || '' })}
                                 className="p-2 hover:bg-amber-100 rounded-lg transition-colors text-amber-600"
                                 title="Editar informe"
@@ -5740,7 +5748,7 @@ function App() {
                               >
                                 <TrendingUp className="w-4 h-4" />
                               </button>
-                              <button
+                              <button data-escritura
                                 onClick={async () => {
                                   if (confirm(`¿Reactivar a ${e.nombre}?`)) {
                                     await reactivarEmpleado(e.id);
@@ -5751,7 +5759,7 @@ function App() {
                               >
                                 <RefreshCw className="w-4 h-4" />
                               </button>
-                              <button
+                              <button data-escritura
                                 onClick={() => { setSelectedItem(e); setShowModal('empleado'); }}
                                 className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
                                 title="Editar datos"
@@ -5957,7 +5965,7 @@ function App() {
                                 <td className="px-3 py-2.5 text-xs text-slate-500">{p.metodo}</td>
                                 <td className="px-3 py-2.5 text-right font-semibold mono text-emerald-500 text-xs">{formatCurrency(p.monto)}</td>
                                 <td className="px-3 py-2.5 text-right">
-                                  <button onClick={() => { setSelectedItem(p); setShowModal('edit-pago'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Ver detalle">
+                                  <button data-escritura onClick={() => { setSelectedItem(p); setShowModal('edit-pago'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Ver detalle">
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
                                 </td>
@@ -6047,7 +6055,7 @@ function App() {
                             pagosFiltrados.map(p => (
                               <tr key={p.id} className={`border-b border-slate-100 hover:bg-slate-50 transition-colors ${p.conciliado ? 'bg-emerald-50/50' : ''}`}>
                                 <td className="px-3 py-2.5 text-center">
-                                  <button
+                                  <button data-escritura
                                     onClick={() => toggleConciliacion(p.id, p.conciliado)}
                                     className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${
                                       p.conciliado
@@ -6101,7 +6109,7 @@ function App() {
                   <p className="text-xs text-slate-500">Total NC</p>
                   <p className="text-lg font-bold text-purple-500 mono">{formatCurrency(notasCredito.reduce((sum, nc) => sum + nc.monto, 0))}</p>
                 </div>
-                <button
+                <button data-escritura
                   onClick={() => { setSelectedItem(null); setShowModal('nota-credito'); }}
                   className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 text-white font-medium hover:from-purple-600 hover:to-purple-700 transition-all text-sm"
                 >
@@ -6144,7 +6152,7 @@ function App() {
                           <td className="px-3 py-2.5 text-xs text-slate-500">{nc.concepto || '-'}</td>
                           <td className="px-3 py-2.5 text-right font-semibold mono text-purple-500 text-xs">{formatCurrency(nc.monto)}</td>
                           <td className="px-3 py-2.5 text-right">
-                            <button onClick={() => { setSelectedItem(nc); setShowModal('nota-credito'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
+                            <button data-escritura onClick={() => { setSelectedItem(nc); setShowModal('nota-credito'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
                           </td>
@@ -6242,7 +6250,7 @@ function App() {
                   <p className="text-sm font-bold text-blue-500 mono">{formatCurrency(totalGeneral, false)}</p>
                 </div>
               </div>
-              <button
+              <button data-escritura
                 onClick={() => { setSelectedItem({ tipo: 'sueldo' }); setShowModal('pago'); }}
                 className="flex items-center gap-1 px-2 py-1 rounded-lg bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium hover:from-blue-600 hover:to-blue-700 transition-all text-xs"
               >
@@ -6274,7 +6282,7 @@ function App() {
                             <td className="px-3 py-2.5 text-xs text-slate-500">{p.metodo}</td>
                             <td className="px-3 py-2.5 text-right font-semibold mono text-emerald-500 text-xs">{formatCurrency(p.monto)}</td>
                             <td className="px-3 py-2.5 text-right">
-                              <button onClick={() => { setSelectedItem(p); setShowModal('edit-pago'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
+                              <button data-escritura onClick={() => { setSelectedItem(p); setShowModal('edit-pago'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
                             </td>
@@ -6459,7 +6467,7 @@ function App() {
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="font-semibold mono text-sm">{formatCurrency(p.monto)}</span>
-                              <button
+                              <button data-escritura
                                 onClick={() => {
                                   if (confirm('¿Quitar este pago de la orden?')) {
                                     anularPagoDeOrden(p.id);
@@ -6477,7 +6485,7 @@ function App() {
 
                       {/* Botones de acción */}
                       <div className="flex gap-2">
-                        <button
+                        <button data-escritura
                           onClick={() => {
                             if (confirm('¿Confirmar esta orden de pago? Los pagos serán aplicados.')) {
                               confirmarOrdenPago(orden.id);
@@ -6488,7 +6496,7 @@ function App() {
                           <CheckCircle className="w-4 h-4" />
                           Confirmar Orden
                         </button>
-                        <button
+                        <button data-escritura
                           onClick={() => {
                             if (confirm('¿Anular toda la orden? Se eliminarán todos los pagos pendientes.')) {
                               anularOrdenPago(orden.id);
@@ -6544,7 +6552,7 @@ function App() {
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="font-semibold mono text-sm">{formatCurrency(p.monto)}</span>
-                              <button
+                              <button data-escritura
                                 onClick={() => {
                                   if (confirm('¿Quitar este pago de la orden?')) {
                                     anularPagoDeOrden(p.id);
@@ -6562,7 +6570,7 @@ function App() {
 
                       {/* Botones de acción */}
                       <div className="flex gap-2">
-                        <button
+                        <button data-escritura
                           onClick={() => {
                             if (confirm('¿Confirmar esta orden de pago? Los pagos serán aplicados.')) {
                               confirmarOrdenPago(orden.id);
@@ -6573,7 +6581,7 @@ function App() {
                           <CheckCircle className="w-4 h-4" />
                           Confirmar Orden
                         </button>
-                        <button
+                        <button data-escritura
                           onClick={() => {
                             if (confirm('¿Anular toda la orden? Se eliminarán todos los pagos pendientes.')) {
                               anularOrdenPago(orden.id);
@@ -6650,7 +6658,7 @@ function App() {
                                   </div>
                                   <div className="flex items-center gap-2">
                                     {p.estado_pago === 'pendiente' && (
-                                      <button
+                                      <button data-escritura
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           confirmarPagoIndividual(p.id);
