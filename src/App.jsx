@@ -13,6 +13,7 @@ import { LoginScreen, ElegirClave, SinAcceso, SeccionUsuarios } from './Acceso';
 import { seccionesDePerfil, nombreRol } from './secciones';
 import { DetalleFactura, DetalleEmpleado, conceptoDePago, cuentaParaSueldo } from './Detalles';
 import { PagosSemanales } from './Graficos';
+import { GastosPorTipo } from './Resultado';
 import { APP_VERSION, APP_FECHA, CHANGELOG } from './version';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -6935,7 +6936,7 @@ function App() {
             {/* Columna izquierda: índice de informes y período, como el sumario de un diario */}
             <aside className="lg:col-span-3 lg:pr-6 lg:border-r border-slate-200 space-y-4">
               <h2 className="font-serif text-2xl font-semibold text-slate-800 pb-2 border-b-2 border-slate-800">Informes</h2>
-              <div>
+              <div className={informeActivo === 'gastos-tipo' ? 'hidden' : ''}>
                 <p className="text-xs uppercase tracking-wide text-slate-500 mb-1.5">Período</p>
                 <div className="flex lg:flex-col gap-2">
                   <select
@@ -6964,6 +6965,7 @@ function App() {
                 <p className="text-xs uppercase tracking-wide text-slate-500 mb-1">Ver</p>
                 <div className="flex lg:flex-col flex-wrap gap-x-4">
                   {[
+                    { id: 'gastos-tipo', label: 'Gastos por tipo' },
                     { id: 'saldo-proveedor', label: 'Saldo por proveedor' },
                     { id: 'compras-proveedor', label: 'Compras por proveedor' },
                     { id: 'compras-rubro', label: 'Compras por rubro' },
@@ -6989,6 +6991,11 @@ function App() {
 
             {/* Columna derecha: el informe elegido */}
             <section className="lg:col-span-9 lg:pl-6 space-y-4 min-w-0">
+            {/* INFORME: Gastos por tipo (food cost, personal, fijos, otros) */}
+            {informeActivo === 'gastos-tipo' && (
+              <GastosPorTipo facturas={facturas} notasCredito={notasCredito} pagos={pagos} proveedores={proveedores} formatCurrency={formatCurrency} />
+            )}
+
             {/* INFORME: Saldo por Proveedor */}
             {informeActivo === 'saldo-proveedor' && (
               <div className="space-y-4">
