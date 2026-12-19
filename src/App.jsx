@@ -165,6 +165,7 @@ const CATEGORIAS_PROVEEDOR = [
   { value: 'carnes', label: 'Carnes' },
   { value: 'contabilidad', label: 'Contabilidad' },
   { value: 'dj_eventos', label: 'DJ Eventos' },
+  { value: 'gastos_bancarios', label: 'Gastos bancarios' },
   { value: 'limpieza', label: 'Elementos de limpieza' },
   { value: 'impuestos_municipales', label: 'Impuestos municipales' },
   { value: 'iva', label: 'IVA' },
@@ -6965,7 +6966,7 @@ function App() {
                 <p className="text-xs uppercase tracking-wide text-slate-500 mb-1">Ver</p>
                 <div className="flex lg:flex-col flex-wrap gap-x-4">
                   {[
-                    { id: 'gastos-tipo', label: 'Gastos por tipo' },
+                    { id: 'gastos-tipo', label: 'Resultado mensual' },
                     { id: 'saldo-proveedor', label: 'Saldo por proveedor' },
                     { id: 'compras-proveedor', label: 'Compras por proveedor' },
                     { id: 'compras-rubro', label: 'Compras por rubro' },
@@ -6991,9 +6992,9 @@ function App() {
 
             {/* Columna derecha: el informe elegido */}
             <section className="lg:col-span-9 lg:pl-6 space-y-4 min-w-0">
-            {/* INFORME: Gastos por tipo (food cost, personal, fijos, otros) */}
+            {/* INFORME: Resultado mensual (ventas de Gajo − gastos por tipo) */}
             {informeActivo === 'gastos-tipo' && (
-              <GastosPorTipo facturas={facturas} notasCredito={notasCredito} pagos={pagos} proveedores={proveedores} formatCurrency={formatCurrency} />
+              <GastosPorTipo facturas={facturas} notasCredito={notasCredito} pagos={pagos} proveedores={proveedores} formatCurrency={formatCurrency} formatDate={formatDate} />
             )}
 
             {/* INFORME: Saldo por Proveedor */}

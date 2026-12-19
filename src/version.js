@@ -15,7 +15,8 @@ export const CHANGELOG = [
     version: 'V.4',
     fecha: '19/12/26',
     cambios: [
-      'Informes: nuevo "Gastos por tipo". Separa cada mes en Variables (food cost, con los mismos rubros que Gajo), Personal, Gastos fijos y Otros gastos, con el detalle por rubro y los últimos 6 meses',
+      'Informes: nuevo "Resultado mensual". Ventas del mes (traídas de Gajo) menos gastos, separados en Variables (food cost, con los mismos rubros que Gajo), Personal, Gastos fijos, Impuestos y Otros gastos. Muestra el resultado, el % de food cost y el detalle por rubro de los últimos 6 meses',
+      'Proveedores: nueva categoría "Gastos bancarios" (suma en Gastos fijos)',
     ],
   },
   {

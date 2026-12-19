@@ -1,13 +1,14 @@
-// Informe "Gastos por tipo": separa lo gastado en el mes en
-// Gastos variables (food cost) · Personal · Gastos fijos · Otros gastos.
-// Pensado para sumarle después las ventas y armar un resultado mensual.
-import { useMemo, useState } from 'react';
+// Informe "Resultado mensual": ventas (de Gajo) menos gastos, separados en
+// Variables (food cost) · Personal · Gastos fijos · Impuestos · Otros gastos.
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
+import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { C, compacto, tooltipEstilo, conceptoDePago } from './Detalles';
+import { supabase } from './supabase';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const ES_DEMO = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === 'true';
 
 // Qué categoría de proveedor va en cada grupo. Los rubros del food cost son los mismos de Gajo
 // (Carnes, Pescados y mariscos, Lácteos y fiambres, Verduras y frutas, Almacén, Bebidas, Vinos).
@@ -33,6 +34,13 @@ export const GRUPOS_GASTO = [
       { label: 'Luz', categorias: ['servicio_luz'] },
       { label: 'Gas', categorias: ['servicio_gas'] },
       { label: 'Contabilidad', categorias: ['contabilidad'] },
+      { label: 'Gastos bancarios', categorias: ['gastos_bancarios'] },
+    ],
+  },
+  {
+    id: 'impuestos', label: 'Impuestos', color: C.mandarina,
+    rubros: [
+      { label: 'IVA', categorias: ['iva'] },
       { label: 'Planes AFIP / ARBA', categorias: ['planes_afip_arba'] },
       { label: 'Impuestos municipales', categorias: ['impuestos_municipales'] },
     ],
@@ -44,10 +52,14 @@ export const GRUPOS_GASTO = [
       { label: 'Limpieza', categorias: ['limpieza'] },
       { label: 'Técnica eventos', categorias: ['tecnica_eventos'] },
       { label: 'DJ eventos', categorias: ['dj_eventos'] },
-      { label: 'IVA', categorias: ['iva'] },
       { label: 'Varios', categorias: ['otros'] },
     ],
   },
+];
+const RUBROS_VENTA = [
+  { id: 'mediodia', label: 'Mediodía' },
+  { id: 'noche', label: 'Noche' },
+  { id: 'eventos', label: 'Eventos' },
 ];
 // La ART es un costo del personal aunque el proveedor esté cargado en Contabilidad
 const esART = (nombre = '') => /^\s*ART\b/i.test(nombre);
@@ -55,10 +67,48 @@ const esART = (nombre = '') => /^\s*ART\b/i.test(nombre);
 const claveMes = (fecha) => fecha ? fecha.slice(0, 7) : ''; // 'YYYY-MM'
 const claveDe = (anio, mes) => `${anio}-${String(mes + 1).padStart(2, '0')}`;
 
-export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, formatCurrency }) {
+// Ventas ficticias para el modo demo
+const ventasDemo = () => {
+  const hoy = new Date(); const meses = {};
+  for (let i = 0; i < 13; i++) {
+    const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
+    const f = 1 + ((i * 7) % 5) / 10;
+    meses[claveDe(d.getFullYear(), d.getMonth())] = { mediodia: 2400000 * f, noche: 900000 * f, eventos: i % 3 ? 1200000 : 0, cubiertos: 900, dias: 26 };
+  }
+  return { meses, ultima: null };
+};
+
+// Trae las ventas de Tero desde Gajo (vía /api/ventas, que corre en el servidor)
+function useVentasGajo() {
+  const [estado, setEstado] = useState({ cargando: true, meses: {}, ultima: null, error: null });
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      if (ES_DEMO) { setEstado({ cargando: false, ...ventasDemo(), error: null }); return; }
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const res = await fetch('/api/ventas', { headers: { Authorization: `Bearer ${session?.access_token || ''}` } });
+        const texto = await res.text();
+        let cuerpo = null;
+        try { cuerpo = JSON.parse(texto); } catch { /* no es JSON */ }
+        if (!cuerpo) throw new Error('Las ventas de Gajo se ven en el sistema publicado, no en la copia local');
+        if (!res.ok) throw new Error(cuerpo.error || `Error ${res.status}`);
+        if (vivo) setEstado({ cargando: false, meses: cuerpo.meses || {}, ultima: cuerpo.ultima, error: null });
+      } catch (e) {
+        if (vivo) setEstado({ cargando: false, meses: {}, ultima: null, error: e.message || 'No se pudieron traer las ventas' });
+      }
+    })();
+    return () => { vivo = false; };
+  }, []);
+  return estado;
+}
+
+export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, formatCurrency, formatDate }) {
   const hoy = new Date();
   const [fin, setFin] = useState({ anio: hoy.getFullYear(), mes: hoy.getMonth() });
-  const [abiertos, setAbiertos] = useState({ variables: true });
+  const [abiertos, setAbiertos] = useState({});
+  const ventas = useVentasGajo();
+  const hayVentas = !ventas.cargando && !ventas.error;
 
   // 6 meses que terminan en el elegido
   const meses = useMemo(() => Array.from({ length: 6 }, (_, i) => {
@@ -96,7 +146,9 @@ export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, form
   }, [facturas, notasCredito, pagos, proveedores]);
 
   const totalGrupo = (clave, grupo) => Object.values(datos[clave]?.[grupo] || {}).reduce((s, v) => s + v, 0);
-  const totalMes = (clave) => GRUPOS_GASTO.reduce((s, g) => s + totalGrupo(clave, g.id), 0);
+  const totalGastos = (clave) => GRUPOS_GASTO.reduce((s, g) => s + totalGrupo(clave, g.id), 0);
+  const venta = (clave, rubro) => ventas.meses[clave]?.[rubro] || 0;
+  const totalVentas = (clave) => RUBROS_VENTA.reduce((s, r) => s + venta(clave, r.id), 0);
 
   // Rubros que tuvieron movimiento en alguno de los 6 meses, ordenados por lo gastado
   const rubrosDe = (grupo) => {
@@ -106,14 +158,45 @@ export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, form
   };
 
   const actual = meses[5].clave;
-  const totalActual = totalMes(actual);
+  const gastosActual = totalGastos(actual);
+  const ventasActual = totalVentas(actual);
+  const resultadoActual = ventasActual - gastosActual;
+  // % sobre ventas cuando hay ventas cargadas ese mes; si no, % del gasto
+  const base = hayVentas && ventasActual > 0 ? ventasActual : gastosActual;
+  const sobreVentas = hayVentas && ventasActual > 0;
+
   const esMesEnCurso = fin.anio === hoy.getFullYear() && fin.mes === hoy.getMonth();
   const mover = (delta) => setFin(({ anio, mes }) => { const d = new Date(anio, mes + delta, 1); return { anio: d.getFullYear(), mes: d.getMonth() }; });
-  const puedeAvanzar = !esMesEnCurso;
 
-  const grafico = meses.map(({ clave, corto }) => ({ mes: corto, ...Object.fromEntries(GRUPOS_GASTO.map(g => [g.id, Math.round(totalGrupo(clave, g.id))])) }));
+  const grafico = meses.map(({ clave, corto }) => ({
+    mes: corto,
+    ...Object.fromEntries(GRUPOS_GASTO.map(g => [g.id, Math.round(totalGrupo(clave, g.id))])),
+    ventas: hayVentas ? Math.round(totalVentas(clave)) || null : null,
+  }));
   const pct = (v, t) => t > 0 ? `${((v / t) * 100).toFixed(1).replace('.', ',')}%` : '—';
   const fmt = (v) => Math.abs(v) < 0.5 ? '—' : formatCurrency(v, false);
+  const alternar = (id) => setAbiertos(a => ({ ...a, [id]: !a[id] }));
+
+  const FilaGrupo = ({ id, label, color, valor, abierto, conDetalle = true, fuerte }) => (
+    <tr onClick={conDetalle ? () => alternar(id) : undefined} className={`border-b border-slate-200 ${conDetalle ? 'cursor-pointer hover:bg-slate-50' : ''}`}>
+      <td className={`px-4 py-2.5 whitespace-nowrap ${fuerte ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}`}>
+        <span className="inline-flex items-center gap-1.5">
+          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${abierto ? '' : '-rotate-90'} ${conDetalle ? '' : 'invisible'}`} />
+          {color && <span className="inline-block w-2 h-2 rounded-full" style={{ background: color }} />}
+          {label}
+        </span>
+      </td>
+      {meses.map((m, i) => <td key={m.clave} className={`px-3 py-2.5 text-right mono font-semibold ${i === 5 ? 'text-slate-900' : 'text-slate-700'}`}>{fmt(valor(m.clave))}</td>)}
+      <td className="px-3 py-2.5 text-right text-xs font-semibold text-slate-700">{pct(valor(actual), base)}</td>
+    </tr>
+  );
+  const FilaDetalle = ({ label, valor }) => (
+    <tr className="border-b border-slate-100 text-slate-600">
+      <td className="pl-11 pr-4 py-1.5 whitespace-nowrap">{label}</td>
+      {meses.map(m => <td key={m.clave} className="px-3 py-1.5 text-right mono">{fmt(valor(m.clave))}</td>)}
+      <td className="px-3 py-1.5 text-right text-xs text-slate-500">{pct(valor(actual), base)}</td>
+    </tr>
+  );
 
   return (
     <div className="space-y-4">
@@ -122,27 +205,41 @@ export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, form
         <div className="flex items-center gap-1">
           <button onClick={() => mover(-1)} className="p-1.5 text-slate-500 hover:text-slate-900" title="Mes anterior"><ChevronLeft className="w-4 h-4" /></button>
           <h3 className="font-serif text-lg font-semibold text-slate-800 min-w-[11rem] text-center">{MESES[fin.mes]} {fin.anio}</h3>
-          <button onClick={() => puedeAvanzar && mover(1)} disabled={!puedeAvanzar} className="p-1.5 text-slate-500 hover:text-slate-900 disabled:opacity-30" title="Mes siguiente"><ChevronRight className="w-4 h-4" /></button>
+          <button onClick={() => !esMesEnCurso && mover(1)} disabled={esMesEnCurso} className="p-1.5 text-slate-500 hover:text-slate-900 disabled:opacity-30" title="Mes siguiente"><ChevronRight className="w-4 h-4" /></button>
         </div>
-        {esMesEnCurso && <p className="text-xs text-slate-500">Mes en curso: van {hoy.getDate()} días</p>}
+        <p className="text-xs text-slate-500">
+          {esMesEnCurso && <>Mes en curso: van {hoy.getDate()} días · </>}
+          {ventas.cargando ? 'Trayendo ventas de Gajo…' : ventas.error ? '' : ventas.ultima ? `Ventas de Gajo cargadas hasta el ${formatDate ? formatDate(ventas.ultima) : ventas.ultima}` : 'Ventas de Gajo'}
+        </p>
       </div>
 
+      {ventas.error && (
+        <p className="text-xs text-slate-600 border border-slate-200 rounded-lg px-3 py-2 bg-tarjeta">
+          <b>Ventas:</b> {ventas.error}. Se muestran solo los gastos.
+        </p>
+      )}
+
       {/* Cifras del mes */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-px bg-slate-200 border border-slate-200 rounded-xl overflow-hidden">
-        {GRUPOS_GASTO.map(g => {
-          const v = totalGrupo(actual, g.id);
-          return (
-            <div key={g.id} className="bg-tarjeta p-3">
-              <p className="text-xs text-slate-500 flex items-center gap-1.5"><span className="inline-block w-2 h-2 rounded-full" style={{ background: g.color }} />{g.label}</p>
-              <p className="text-lg font-semibold mono text-slate-800">{formatCurrency(v, false)}</p>
-              <p className="text-xs text-slate-500">{pct(v, totalActual)} del gasto</p>
-            </div>
-          );
-        })}
-        <div className="bg-tarjeta p-3 col-span-2 lg:col-span-1">
-          <p className="text-xs text-slate-500">Total gastos</p>
-          <p className="text-lg font-bold mono text-slate-900">{formatCurrency(totalActual, false)}</p>
-          <p className="text-xs text-slate-400">Ventas: próximamente</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+        <div className="bg-tarjeta p-3">
+          <p className="text-xs text-slate-500">Ventas</p>
+          <p className="text-lg font-semibold mono text-slate-800">{hayVentas ? formatCurrency(ventasActual, false) : '—'}</p>
+          <p className="text-xs text-slate-500">{hayVentas && ventas.meses[actual] ? `${ventas.meses[actual].dias} días cargados` : 'de Gajo'}</p>
+        </div>
+        <div className="bg-tarjeta p-3">
+          <p className="text-xs text-slate-500">Gastos</p>
+          <p className="text-lg font-semibold mono text-slate-800">{formatCurrency(gastosActual, false)}</p>
+          <p className="text-xs text-slate-500">{sobreVentas ? `${pct(gastosActual, ventasActual)} de las ventas` : 'facturas + personal'}</p>
+        </div>
+        <div className="bg-tarjeta p-3">
+          <p className="text-xs text-slate-500">Resultado</p>
+          <p className={`text-lg font-bold mono ${!sobreVentas ? 'text-slate-400' : resultadoActual < 0 ? 'text-red-600' : 'text-slate-900'}`}>{sobreVentas ? formatCurrency(resultadoActual, false) : '—'}</p>
+          <p className="text-xs text-slate-500">{sobreVentas ? `margen ${pct(resultadoActual, ventasActual)}` : 'falta la venta del mes'}</p>
+        </div>
+        <div className="bg-tarjeta p-3">
+          <p className="text-xs text-slate-500">Food cost</p>
+          <p className="text-lg font-semibold mono text-slate-800">{sobreVentas ? pct(totalGrupo(actual, 'variables'), ventasActual) : '—'}</p>
+          <p className="text-xs text-slate-500">{sobreVentas ? `personal ${pct(totalGrupo(actual, 'personal'), ventasActual)}` : 'compras / ventas'}</p>
         </div>
       </div>
 
@@ -156,41 +253,39 @@ export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, form
                 {meses.map((m, i) => (
                   <th key={m.clave} className={`px-3 py-2.5 font-medium text-right capitalize ${i === 5 ? 'text-slate-900' : ''}`}>{m.corto}{m.anio !== fin.anio ? ` ${String(m.anio).slice(2)}` : ''}</th>
                 ))}
-                <th className="px-3 py-2.5 font-medium text-right">% {MESES_CORTOS[fin.mes]}</th>
+                <th className="px-3 py-2.5 font-medium text-right" title={sobreVentas ? 'Porcentaje sobre las ventas del mes' : 'Porcentaje sobre el total de gastos del mes'}>% {sobreVentas ? 'vtas' : 'gasto'}</th>
               </tr>
             </thead>
             <tbody>
+              {hayVentas && <>
+                <FilaGrupo id="ventas" label="Ventas" valor={totalVentas} abierto={!!abiertos.ventas} fuerte />
+                {abiertos.ventas && RUBROS_VENTA.map(r => <FilaDetalle key={r.id} label={r.label} valor={(c) => venta(c, r.id)} />)}
+              </>}
               {GRUPOS_GASTO.map(g => {
-                const rubros = rubrosDe(g.id);
                 const abierto = !!abiertos[g.id];
                 return [
-                  <tr key={g.id} onClick={() => setAbiertos(a => ({ ...a, [g.id]: !a[g.id] }))} className="border-b border-slate-200 cursor-pointer hover:bg-slate-50">
-                    <td className="px-4 py-2.5 font-semibold text-slate-800">
-                      <span className="inline-flex items-center gap-1.5">
-                        <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${abierto ? '' : '-rotate-90'}`} />
-                        <span className="inline-block w-2 h-2 rounded-full" style={{ background: g.color }} />
-                        {g.label}
-                      </span>
-                    </td>
-                    {meses.map((m, i) => <td key={m.clave} className={`px-3 py-2.5 text-right mono font-semibold ${i === 5 ? 'text-slate-900' : 'text-slate-700'}`}>{fmt(totalGrupo(m.clave, g.id))}</td>)}
-                    <td className="px-3 py-2.5 text-right text-xs font-semibold text-slate-700">{pct(totalGrupo(actual, g.id), totalActual)}</td>
-                  </tr>,
-                  ...(abierto ? rubros.map(r => (
-                    <tr key={`${g.id}-${r}`} className="border-b border-slate-100 text-slate-600">
-                      <td className="pl-11 pr-4 py-1.5">{r}</td>
-                      {meses.map(m => <td key={m.clave} className="px-3 py-1.5 text-right mono">{fmt(datos[m.clave]?.[g.id]?.[r] || 0)}</td>)}
-                      <td className="px-3 py-1.5 text-right text-xs text-slate-500">{pct(datos[actual]?.[g.id]?.[r] || 0, totalActual)}</td>
-                    </tr>
-                  )) : []),
+                  <FilaGrupo key={g.id} id={g.id} label={g.label} color={g.color} valor={(c) => totalGrupo(c, g.id)} abierto={abierto} />,
+                  ...(abierto ? rubrosDe(g.id).map(r => <FilaDetalle key={`${g.id}-${r}`} label={r} valor={(c) => datos[c]?.[g.id]?.[r] || 0} />) : []),
                 ];
               })}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-300 font-bold text-slate-900">
-                <td className="px-4 py-2.5">Total gastos</td>
-                {meses.map(m => <td key={m.clave} className="px-3 py-2.5 text-right mono">{fmt(totalMes(m.clave))}</td>)}
-                <td className="px-3 py-2.5 text-right text-xs">100%</td>
+                <td className="px-4 py-2.5 pl-9">Total gastos</td>
+                {meses.map(m => <td key={m.clave} className="px-3 py-2.5 text-right mono">{fmt(totalGastos(m.clave))}</td>)}
+                <td className="px-3 py-2.5 text-right text-xs">{pct(gastosActual, base)}</td>
               </tr>
+              {hayVentas && (
+                <tr className="border-t border-slate-300 font-bold">
+                  <td className="px-4 py-2.5 pl-9 text-slate-900">Resultado</td>
+                  {meses.map(m => {
+                    const v = totalVentas(m.clave);
+                    const r = v - totalGastos(m.clave);
+                    return <td key={m.clave} className={`px-3 py-2.5 text-right mono ${v <= 0 ? 'text-slate-400' : r < 0 ? 'text-red-600' : 'text-slate-900'}`}>{v > 0 ? fmt(r) : '—'}</td>;
+                  })}
+                  <td className="px-3 py-2.5 text-right text-xs text-slate-900">{sobreVentas ? pct(resultadoActual, ventasActual) : '—'}</td>
+                </tr>
+              )}
             </tfoot>
           </table>
         </div>
@@ -198,24 +293,27 @@ export function GastosPorTipo({ facturas, notasCredito, pagos, proveedores, form
 
       {/* Gráfico */}
       <div className="bg-tarjeta border border-slate-200 rounded-xl p-4">
-        <p className="text-sm font-semibold text-slate-800 mb-2">Gastos por tipo, últimos 6 meses</p>
+        <p className="text-sm font-semibold text-slate-800 mb-2">Gastos por tipo{hayVentas ? ' y ventas' : ''}, últimos 6 meses</p>
         <div className="h-56">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={grafico} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
+            <ComposedChart data={grafico} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={C.linea} vertical={false} />
               <XAxis dataKey="mes" tick={{ fontSize: 11, fill: C.gris }} axisLine={false} tickLine={false} />
               <YAxis tickFormatter={compacto} tick={{ fontSize: 11, fill: C.gris }} axisLine={false} tickLine={false} width={48} />
-              <Tooltip {...tooltipEstilo} formatter={(v, k) => [formatCurrency(v, false), GRUPOS_GASTO.find(g => g.id === k)?.label || k]} />
+              <Tooltip {...tooltipEstilo} formatter={(v, k) => [formatCurrency(v, false), k === 'ventas' ? 'Ventas' : GRUPOS_GASTO.find(g => g.id === k)?.label || k]} />
               {GRUPOS_GASTO.map(g => <Bar key={g.id} dataKey={g.id} stackId="a" fill={g.color} maxBarSize={44} />)}
-            </BarChart>
+              {hayVentas && <Line dataKey="ventas" stroke={C.tinta} strokeWidth={2} dot={{ r: 3 }} connectNulls />}
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-slate-500">
+          {hayVentas && <span className="inline-flex items-center gap-1.5"><span className="inline-block w-3 h-0.5" style={{ background: C.tinta }} />Ventas</span>}
           {GRUPOS_GASTO.map(g => <span key={g.id} className="inline-flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: g.color }} />{g.label}</span>)}
         </div>
       </div>
 
       <p className="text-xs text-slate-500 leading-relaxed">
+        Ventas: las que se cargan en Gajo (mediodía, noche y eventos).
         Proveedores: por fecha de factura (lo comprado en el mes), con IVA, menos notas de crédito.
         Personal: lo pagado a empleados en el mes (sueldos, anticipos, extras de eventos, aguinaldo) más la ART.
         Los rubros del food cost son los mismos de Gajo.
