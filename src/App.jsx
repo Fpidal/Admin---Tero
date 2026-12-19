@@ -14,6 +14,7 @@ import { seccionesDePerfil, nombreRol } from './secciones';
 import { DetalleFactura, DetalleEmpleado, conceptoDePago, cuentaParaSueldo } from './Detalles';
 import { PagosSemanales } from './Graficos';
 import { GastosPorTipo, ResultadoResumen } from './Resultado';
+import FacturasGajo from './FacturasGajo';
 import { APP_VERSION, APP_FECHA, CHANGELOG } from './version';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -2839,10 +2840,12 @@ function App() {
   }, [demoMode]);
 
   // ---- Proveedores compartidos con Gajo (misma lista y mismos códigos; ver api/proveedores-gajo.js) ----
-  const llamarProveedoresGajo = async (accion, datos = {}) => {
+  const llamarProveedoresGajo = (accion, datos = {}) => llamarApiGajo('/api/proveedores-gajo', accion, datos);
+  const llamarFacturasGajo = (accion, datos = {}) => llamarApiGajo('/api/facturas-gajo', accion, datos);
+  const llamarApiGajo = async (ruta, accion, datos = {}) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch('/api/proveedores-gajo', {
+      const res = await fetch(ruta, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
         body: JSON.stringify({ accion, ...datos }),
@@ -5505,6 +5508,17 @@ function App() {
                 </div>
               </div>
             </div>
+
+            {/* Lo que llega de Gajo (Tero): solo administradores, fuera de modo prueba */}
+            {puedeSincronizarGajo && (
+              <FacturasGajo
+                llamar={llamarFacturasGajo}
+                facturas={facturas}
+                formatCurrency={formatCurrency}
+                formatDate={formatDate}
+                onCambios={async () => { await fetchFacturas(); await fetchNotasCredito(); }}
+              />
+            )}
 
             {/* Resumen de totales - más compacto */}
             <div className="flex flex-wrap gap-4 px-1">

@@ -12,6 +12,15 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.7',
+    fecha: '19/12/26',
+    cambios: [
+      'Facturas de Gajo: las facturas y notas de crédito que se cargan en Gajo (Tero) entran solas a Admin, con el vencimiento según la condición de pago del proveedor. Si en Gajo se corrigen o se anulan, se corrigen o se anulan en Admin',
+      'Facturas: recuadro "Gajo" que muestra lo que llegó en los últimos 7 días, las de diciembre que faltan para revisar (importar o unir con una ya cargada) y el botón "Traer de Gajo"',
+      'Las facturas que ya estaban cargadas en los dos sistemas quedaron unidas, sin cambiar montos ni pagos',
+    ],
+  },
+  {
     version: 'V.6',
     fecha: '19/12/26',
     cambios: [
