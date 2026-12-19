@@ -343,3 +343,7 @@ html, body {
   border-radius: 0 !important;
   border-bottom: 1px solid var(--linea);
 }
+
+/* Panel de detalle: los importes en mono un punto más chicos que el texto para que no "pesen" */
+.panel-cuerpo .mono { font-size: 12.5px; }
+.panel-cuerpo .text-base.mono { font-size: 16px; }

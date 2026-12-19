@@ -16,18 +16,18 @@ export function PanelDetalle({ titulo, subtitulo, onCerrar, acciones, children }
 
   return (
     <aside className="panel-detalle fixed inset-0 z-50 overflow-y-auto bg-papel p-4 lg:p-0 lg:static lg:z-auto lg:overflow-visible lg:bg-transparent">
-      <div className="lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto lg:pl-6 lg:border-l border-slate-200">
+      <div className="panel-cuerpo text-[13px] lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto lg:ml-6 lg:pl-6 lg:pr-4 lg:border-l border-slate-200">
         <div className="flex items-start justify-between gap-3 pb-3 border-b-2 border-slate-800">
           <div className="min-w-0">
-            <h2 className="font-serif text-xl font-semibold text-slate-800 leading-tight">{titulo}</h2>
-            {subtitulo && <p className="text-sm text-slate-500 mt-0.5">{subtitulo}</p>}
+            <h2 className="font-serif text-lg font-semibold text-slate-800 leading-snug">{titulo}</h2>
+            {subtitulo && <p className="text-xs text-slate-500 mt-0.5">{subtitulo}</p>}
           </div>
           <button onClick={onCerrar} className="p-1.5 text-slate-500 hover:text-slate-900 shrink-0" title="Cerrar (Esc)">
             <X className="w-5 h-5" />
           </button>
         </div>
         {acciones && <div className="flex flex-wrap gap-2 py-3 border-b border-slate-200">{acciones}</div>}
-        <div className="py-3 space-y-5">{children}</div>
+        <div className="py-4 space-y-6">{children}</div>
       </div>
     </aside>
   );
@@ -35,7 +35,7 @@ export function PanelDetalle({ titulo, subtitulo, onCerrar, acciones, children }
 
 export function Dato({ etiqueta, children, mono }) {
   return (
-    <div className="flex justify-between gap-3 py-1.5 border-b border-slate-200 text-sm">
+    <div className="flex justify-between gap-4 py-2 border-b border-slate-200">
       <span className="text-slate-500 shrink-0">{etiqueta}</span>
       <span className={`text-right text-slate-800 min-w-0 break-words ${mono ? 'mono' : ''}`}>{children ?? '—'}</span>
     </div>
@@ -45,8 +45,8 @@ export function Dato({ etiqueta, children, mono }) {
 function Bloque({ titulo, children, extra }) {
   return (
     <section>
-      <div className="flex items-baseline justify-between mb-1">
-        <h3 className="font-serif text-base font-semibold text-slate-800">{titulo}</h3>
+      <div className="flex items-baseline justify-between mb-1 pb-1 border-b border-slate-800">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{titulo}</h3>
         {extra}
       </div>
       {children}
@@ -58,7 +58,7 @@ const Boton = ({ onClick, children, principal, escritura }) => (
   <button
     {...(escritura ? { 'data-escritura': true } : {})}
     onClick={onClick}
-    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
       principal ? 'bg-blue-500 text-white hover:bg-blue-600' : 'border border-slate-300 text-slate-700 hover:bg-slate-50'
     }`}
   >
@@ -96,21 +96,21 @@ export function DetalleFactura({ factura: f, proveedor, pagos, notasCredito, ord
       subtitulo={`Factura ${f.numero}`}
       onCerrar={onCerrar}
       acciones={<>
-        {f.saldo > 0.005 && <Boton principal escritura onClick={() => onPagar(f)}><DollarSign className="w-4 h-4" />Registrar pago</Boton>}
-        <Boton escritura onClick={() => onEditar(f)}><Edit3 className="w-4 h-4" />Editar</Boton>
+        {f.saldo > 0.005 && <Boton principal escritura onClick={() => onPagar(f)}><DollarSign className="w-3.5 h-3.5" />Registrar pago</Boton>}
+        <Boton escritura onClick={() => onEditar(f)}><Edit3 className="w-3.5 h-3.5" />Editar</Boton>
         {proveedor && <Boton onClick={() => onVerProveedor(proveedor)}>Todas sus facturas</Boton>}
       </>}
     >
       {/* Saldo grande arriba: es lo primero que se busca */}
       <div className="grid grid-cols-2 gap-px bg-slate-200 border border-slate-200">
-        <div className="bg-tarjeta p-3">
-          <p className="text-xs text-slate-500">Saldo</p>
-          <p className={`mono text-xl font-semibold ${f.saldo > 0.005 ? (dias < 0 ? 'text-red-500' : 'text-amber-600') : 'text-emerald-600'}`}>{formatCurrency(f.saldo)}</p>
+        <div className="bg-tarjeta px-3 py-2.5">
+          <p className="text-[11px] text-slate-500">Saldo</p>
+          <p className={`mono text-base font-semibold ${f.saldo > 0.005 ? (dias < 0 ? 'text-red-500' : 'text-amber-600') : 'text-emerald-600'}`}>{formatCurrency(f.saldo)}</p>
           {textoVenc && <p className={`text-xs ${dias < 0 ? 'text-red-500' : 'text-slate-500'}`}>{textoVenc}</p>}
         </div>
-        <div className="bg-tarjeta p-3">
-          <p className="text-xs text-slate-500">Total factura</p>
-          <p className="mono text-xl font-semibold text-slate-800">{formatCurrency(f.monto)}</p>
+        <div className="bg-tarjeta px-3 py-2.5">
+          <p className="text-[11px] text-slate-500">Total factura</p>
+          <p className="mono text-base font-semibold text-slate-800">{formatCurrency(f.monto)}</p>
           <p className="text-xs"><span className={`px-1.5 py-0.5 rounded-full badge-${f.estadoDisplay}`}>{f.estadoDisplay.charAt(0).toUpperCase() + f.estadoDisplay.slice(1)}</span></p>
         </div>
       </div>
@@ -136,11 +136,11 @@ export function DetalleFactura({ factura: f, proveedor, pagos, notasCredito, ord
       )}
 
       <Bloque titulo="Pagos" extra={<span className="text-xs text-slate-500">{pagosFactura.length}</span>}>
-        {pagosFactura.length === 0 ? <p className="text-sm text-slate-500 py-1">Sin pagos todavía</p> : pagosFactura.map(p => (
-          <div key={p.id} className="flex justify-between gap-3 py-1.5 border-b border-slate-200 text-sm">
+        {pagosFactura.length === 0 ? <p className="text-slate-500 py-1">Sin pagos todavía</p> : pagosFactura.map(p => (
+          <div key={p.id} className="flex justify-between gap-4 py-2 border-b border-slate-200">
             <div className="min-w-0">
               <p className="text-slate-800">{formatDate(p.fecha)} · {p.metodo || '—'}</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-[11px] text-slate-500">
                 {p.estado_pago === 'pendiente' ? 'En orden sin confirmar' : 'Confirmado'}
                 {p.orden_pago_id && numeroOrden(p.orden_pago_id) ? ` · Orden N° ${numeroOrden(p.orden_pago_id)}` : ''}
               </p>
@@ -153,10 +153,10 @@ export function DetalleFactura({ factura: f, proveedor, pagos, notasCredito, ord
       {ncFactura.length > 0 && (
         <Bloque titulo="Notas de crédito">
           {ncFactura.map(nc => (
-            <div key={nc.id} className="flex justify-between gap-3 py-1.5 border-b border-slate-200 text-sm">
+            <div key={nc.id} className="flex justify-between gap-4 py-2 border-b border-slate-200">
               <div className="min-w-0">
                 <p className="text-slate-800">{nc.numero} · {formatDate(nc.fecha)}</p>
-                {nc.concepto && <p className="text-xs text-slate-500">{nc.concepto}</p>}
+                {nc.concepto && <p className="text-[11px] text-slate-500">{nc.concepto}</p>}
               </div>
               <span className="mono text-purple-600 shrink-0">{formatCurrency(nc.monto)}</span>
             </div>
@@ -176,7 +176,7 @@ export function DetalleFactura({ factura: f, proveedor, pagos, notasCredito, ord
 }
 
 // ---------- Empleado ----------
-export function DetalleEmpleado({ empleado: e, pagos, formatCurrency, formatDate, onCerrar, onEditar, onVerEstadisticas }) {
+export function DetalleEmpleado({ empleado: e, pagos, formatCurrency, formatDate, onCerrar, onEditar, onVerEstadisticas, onEditarInforme, onReactivar }) {
   const [historial, setHistorial] = useState(null);
   useEffect(() => {
     let vigente = true;
@@ -215,20 +215,22 @@ export function DetalleEmpleado({ empleado: e, pagos, formatCurrency, formatDate
       subtitulo={[e.puesto, e.activo === false ? 'Ex empleado' : null].filter(Boolean).join(' · ')}
       onCerrar={onCerrar}
       acciones={<>
-        <Boton escritura onClick={() => onEditar(e)}><Edit3 className="w-4 h-4" />Editar</Boton>
-        <Boton onClick={() => onVerEstadisticas(e)}><TrendingUp className="w-4 h-4" />Estadísticas de pagos</Boton>
+        <Boton escritura onClick={() => onEditar(e)}><Edit3 className="w-3.5 h-3.5" />Editar</Boton>
+        <Boton onClick={() => onVerEstadisticas(e)}><TrendingUp className="w-3.5 h-3.5" />Estadísticas de pagos</Boton>
+        {e.activo === false && onEditarInforme && <Boton escritura onClick={() => onEditarInforme(e)}>Informe de baja</Boton>}
+        {e.activo === false && onReactivar && <Boton escritura onClick={() => onReactivar(e)}>Reactivar</Boton>}
       </>}
     >
       <div className="flex items-center gap-3">
-        <div className="w-12 h-12 rounded-full border border-slate-300 flex items-center justify-center font-serif text-lg text-slate-600">{iniciales}</div>
+        <div className="w-10 h-10 shrink-0 rounded-full border border-slate-300 flex items-center justify-center font-serif text-sm text-slate-600">{iniciales}</div>
         <div className="grid grid-cols-2 gap-px bg-slate-200 border border-slate-200 flex-1">
           <div className="bg-tarjeta p-2.5">
-            <p className="text-xs text-slate-500">Pagado este mes</p>
-            <p className="mono font-semibold text-emerald-600">{formatCurrency(suma(enMes), false)}</p>
+            <p className="text-[11px] text-slate-500">Pagado este mes</p>
+            <p className="mono text-sm font-semibold text-emerald-600">{formatCurrency(suma(enMes), false)}</p>
           </div>
           <div className="bg-tarjeta p-2.5">
-            <p className="text-xs text-slate-500">Pagado en {hoy.getFullYear()}</p>
-            <p className="mono font-semibold text-slate-800">{formatCurrency(suma(enAnio), false)}</p>
+            <p className="text-[11px] text-slate-500">Pagado en {hoy.getFullYear()}</p>
+            <p className="mono text-sm font-semibold text-slate-800">{formatCurrency(suma(enAnio), false)}</p>
           </div>
         </div>
       </div>
@@ -254,8 +256,8 @@ export function DetalleEmpleado({ empleado: e, pagos, formatCurrency, formatDate
       </Bloque>
 
       <Bloque titulo="Últimos pagos" extra={<span className="text-xs text-slate-500">{pagosEmpleado.length} en total</span>}>
-        {pagosEmpleado.length === 0 ? <p className="text-sm text-slate-500 py-1">Sin pagos registrados</p> : pagosEmpleado.slice(0, 8).map(p => (
-          <div key={p.id} className="flex justify-between gap-3 py-1.5 border-b border-slate-200 text-sm">
+        {pagosEmpleado.length === 0 ? <p className="text-slate-500 py-1">Sin pagos registrados</p> : pagosEmpleado.slice(0, 8).map(p => (
+          <div key={p.id} className="flex justify-between gap-4 py-2 border-b border-slate-200">
             <div className="min-w-0">
               <p className="text-slate-800">{formatDate(p.fecha)} · {p.metodo || '—'}</p>
               {p.descripcion && <p className="text-xs text-slate-500 truncate">{p.descripcion}</p>}
@@ -266,10 +268,10 @@ export function DetalleEmpleado({ empleado: e, pagos, formatCurrency, formatDate
       </Bloque>
 
       <Bloque titulo="Historial de sueldo">
-        {historial === null ? <p className="text-sm text-slate-500 py-1">Cargando…</p>
-          : historial.length === 0 ? <p className="text-sm text-slate-500 py-1">Sin cambios registrados</p>
+        {historial === null ? <p className="text-slate-500 py-1">Cargando…</p>
+          : historial.length === 0 ? <p className="text-slate-500 py-1">Sin cambios registrados</p>
           : historial.map(h => (
-            <div key={h.id} className="flex justify-between gap-3 py-1.5 border-b border-slate-200 text-sm">
+            <div key={h.id} className="flex justify-between gap-4 py-2 border-b border-slate-200">
               <span className="text-slate-600">{formatDate(h.fecha)}</span>
               <span className="mono text-slate-800">
                 {formatCurrency(h.sueldo_total, false)}

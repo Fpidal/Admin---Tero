@@ -5397,7 +5397,7 @@ function App() {
               const facturaDetalle = facturaDetalleId ? facturasFiltradas.find(f => f.id === facturaDetalleId) || null : null;
               return (
             <div className={`grid grid-cols-1 ${facturaDetalle ? 'lg:grid-cols-12' : ''} gap-0`}>
-            <div className={`glass rounded-2xl glow overflow-hidden ${facturaDetalle ? 'lg:col-span-7 xl:col-span-8 self-start' : ''}`}>
+            <div className={`glass rounded-2xl glow overflow-hidden ${facturaDetalle ? 'lg:col-span-7 self-start' : ''}`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -5408,9 +5408,9 @@ function App() {
                       {!facturaDetalle && <th className="px-3 py-2 font-medium">Fecha</th>}
                       <th className="px-3 py-2 font-medium">Vencimiento</th>
                       <th className="px-3 py-2 font-medium">Estado</th>
-                      <th className="px-3 py-2 font-medium text-right">Monto</th>
+                      {!facturaDetalle && <th className="px-3 py-2 font-medium text-right">Monto</th>}
                       <th className="px-3 py-2 font-medium text-right">Saldo</th>
-                      <th className="px-3 py-2 font-medium text-right">Acc.</th>
+                      {!facturaDetalle && <th className="px-3 py-2 font-medium text-right">Acc.</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -5439,12 +5439,12 @@ function App() {
                           title="Ver detalle"
                         >
                           <td className="px-3 py-2 font-medium">{f.proveedor}</td>
-                          <td className="px-3 py-2 text-slate-400">{f.numero}</td>
+                          <td className="px-3 py-2 text-slate-400 whitespace-nowrap">{f.numero}</td>
                           {!facturaDetalle && <td className="px-3 py-2">{f.concepto}</td>}
                           {!facturaDetalle && <td className="px-3 py-2 text-slate-500">{formatDate(f.fecha)}</td>}
                           <td className="px-3 py-2">
                             <div>
-                              <p>{formatDate(f.vencimiento)}</p>
+                              <p className="whitespace-nowrap">{formatDate(f.vencimiento)}</p>
                               {f.estado === 'pendiente' && (
                                 <p className={`text-xs ${dias.clase}`}>{dias.texto}</p>
                               )}
@@ -5455,7 +5455,7 @@ function App() {
                               {f.estadoDisplay.charAt(0).toUpperCase() + f.estadoDisplay.slice(1)}
                             </span>
                           </td>
-                          <td className="px-3 py-2 text-right font-semibold mono">{formatCurrency(f.monto)}</td>
+                          {!facturaDetalle && <td className="px-3 py-2 text-right font-semibold mono">{formatCurrency(f.monto)}</td>}
                           <td className="px-3 py-2 text-right">
                             <div>
                               <p className={`font-semibold mono ${f.saldo > 0 ? 'text-amber-500' : 'text-emerald-500'}`}>
@@ -5469,11 +5469,13 @@ function App() {
                               )}
                             </div>
                           </td>
+{!facturaDetalle && (
                           <td className="px-3 py-2 text-right">
                             <button data-escritura onClick={(ev) => { ev.stopPropagation(); setSelectedItem(f); setShowModal('factura'); }} className="p-1.5 hover:bg-slate-100 rounded-lg transition-colors" title="Editar">
                               <Edit3 className="w-4 h-4" />
                             </button>
                           </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -5482,7 +5484,7 @@ function App() {
               </div>
             </div>
             {facturaDetalle && (
-              <div className="lg:col-span-5 xl:col-span-4">
+              <div className="lg:col-span-5">
                 <DetalleFactura
                   factura={facturaDetalle}
                   proveedor={proveedores.find(p => p.id === facturaDetalle.proveedor_id)}
@@ -5684,7 +5686,7 @@ function App() {
             </div>
 
             <div className={`grid grid-cols-1 ${empleadoDetalle ? 'lg:grid-cols-12' : ''}`}>
-            <div className={`glass rounded-2xl glow overflow-hidden ${empleadoDetalle ? 'lg:col-span-7 xl:col-span-8 self-start' : ''}`}>
+            <div className={`glass rounded-2xl glow overflow-hidden ${empleadoDetalle ? 'lg:col-span-7 self-start' : ''}`}>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
@@ -5696,7 +5698,7 @@ function App() {
                       {!empleadoDetalle && <th className="px-5 py-4 font-medium">Banco</th>}
                       <th className="px-5 py-4 font-medium text-right">Sueldo</th>
                       <th className="px-5 py-4 font-medium text-right">Pagado {filtroMesEmpleadosTab !== 'todos' ? `${MESES[parseInt(filtroMesEmpleadosTab)]}${filtroAnioEmpleadosTab !== 'todos' ? ' ' + filtroAnioEmpleadosTab : ''}` : ''}</th>
-                      <th className="px-5 py-4 font-medium text-right">Acciones</th>
+                      {!empleadoDetalle && <th className="px-5 py-4 font-medium text-right">Acciones</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -5714,7 +5716,7 @@ function App() {
                               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-600 flex items-center justify-center">
                                 <span className="text-sm font-medium text-white">{e.nombre.split(' ').map(n => n[0]).join('')}</span>
                               </div>
-                              <span className="font-medium">{e.nombre}</span>
+                              <span className="font-medium whitespace-nowrap">{e.nombre}</span>
                             </div>
                           </td>
                           {!empleadoDetalle && <td className="px-5 py-4 text-sm text-slate-400">{e.documento || '-'}</td>}
@@ -5727,6 +5729,7 @@ function App() {
                               {formatCurrency(pagadoMes, false)}
                             </span>
                           </td>
+{!empleadoDetalle && (
                           <td className="px-5 py-4 text-right" onClick={(ev) => ev.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
                               <button onClick={() => verHistorialSueldos(e)} className="p-2 hover:bg-emerald-100 rounded-lg transition-colors text-emerald-500" title="Historial de sueldos">
@@ -5740,6 +5743,7 @@ function App() {
                               </button>
                             </div>
                           </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -5748,7 +5752,7 @@ function App() {
               </div>
             </div>
             {empleadoDetalle && (
-              <div className="lg:col-span-5 xl:col-span-4">
+              <div className="lg:col-span-5">
                 <DetalleEmpleado
                   empleado={empleadoDetalle}
                   pagos={pagos}
@@ -5800,7 +5804,7 @@ function App() {
               </div>
             ) : (
               <div className={`grid grid-cols-1 ${empleadoDetalle ? 'lg:grid-cols-12' : ''}`}>
-              <div className={`glass rounded-2xl glow overflow-hidden ${empleadoDetalle ? 'lg:col-span-7 xl:col-span-8 self-start' : ''}`}>
+              <div className={`glass rounded-2xl glow overflow-hidden ${empleadoDetalle ? 'lg:col-span-7 self-start' : ''}`}>
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead>
@@ -5810,7 +5814,7 @@ function App() {
                         <th className="px-5 py-4 font-medium">Fecha Ingreso</th>
                         <th className="px-5 py-4 font-medium">Fecha Baja</th>
                         {!empleadoDetalle && <th className="px-5 py-4 font-medium">Informe</th>}
-                        <th className="px-5 py-4 font-medium text-right">Acciones</th>
+                        {!empleadoDetalle && <th className="px-5 py-4 font-medium text-right">Acciones</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -5841,6 +5845,7 @@ function App() {
                               <span className="text-slate-300 text-sm">Sin informe</span>
                             )}
                           </td>}
+{!empleadoDetalle && (
                           <td className="px-5 py-4 text-right" onClick={(ev) => ev.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
                               <button data-escritura
@@ -5877,6 +5882,7 @@ function App() {
                               </button>
                             </div>
                           </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -5884,7 +5890,7 @@ function App() {
                 </div>
               </div>
               {empleadoDetalle && (
-                <div className="lg:col-span-5 xl:col-span-4">
+                <div className="lg:col-span-5">
                   <DetalleEmpleado
                     empleado={empleadoDetalle}
                     pagos={pagos}
@@ -5893,6 +5899,8 @@ function App() {
                     onCerrar={() => setEmpleadoDetalleId(null)}
                     onEditar={(emp) => { setSelectedItem(emp); setShowModal('empleado'); }}
                     onVerEstadisticas={(emp) => { setEmpleadoStats(emp); setFiltroStatsEmpleado('todos'); }}
+                    onEditarInforme={(emp) => setEditandoInforme({ id: emp.id, nombre: emp.nombre, informe: emp.informe_baja || '' })}
+                    onReactivar={async (emp) => { if (confirm(`¿Reactivar a ${emp.nombre}?`)) { await reactivarEmpleado(emp.id); setEmpleadoDetalleId(null); } }}
                   />
                 </div>
               )}
