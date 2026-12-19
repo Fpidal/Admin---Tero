@@ -61,6 +61,7 @@ export default function FacturasGajo({ llamar, facturas, formatCurrency, formatD
       r.actualizadas?.length && `Corregidas (${r.actualizadas.length}): ${r.actualizadas.join('; ')}`,
       r.anuladas?.length && `Anuladas (${r.anuladas.length}): ${r.anuladas.join(', ')}`,
       r.revisar?.length && `Para revisar (${r.revisar.length}): ${r.revisar.join('; ')}`,
+      r.ncRevisar?.length && `Notas de crédito de Gajo para revisar (${r.ncRevisar.length}): ${r.ncRevisar.join(', ')}`,
       r.sinProveedor?.length && `Sin proveedor en Admin (${r.sinProveedor.length}): ${r.sinProveedor.join('; ')}`,
     ].filter(Boolean);
     if (partes.length) { await onCambios(); setMensaje(partes.join(' · ')); }
@@ -196,7 +197,7 @@ export default function FacturasGajo({ llamar, facturas, formatCurrency, formatD
                 <span className="text-slate-500 w-20">{formatDate(p.fecha)}</span>
                 <span className="font-medium text-slate-700 flex-1 min-w-[8rem]">
                   {p.proveedor?.nombre || <span className="text-red-600">{p.proveedorGajo} (sin código en Admin)</span>}
-                  {p.tipo === 'nota_credito' && <span className="ml-1 px-1.5 rounded bg-violet-50 text-violet-700">NC</span>}
+                  {p.tipo === 'nota_credito' && <span className="ml-1 px-1.5 rounded bg-violet-50 text-violet-700" title="En Gajo las NC también se usan para ajustes de costo. Importala solo si el proveedor la emitió">NC · importar solo si la emitió el proveedor</span>}
                 </span>
                 <span className="mono text-slate-500">{p.numero}</span>
                 <span className="mono font-semibold text-slate-800 w-28 text-right">{formatCurrency(p.monto)}</span>

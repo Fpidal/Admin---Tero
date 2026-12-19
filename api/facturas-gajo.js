@@ -11,6 +11,10 @@
 //     borra: se marca para revisar
 //   - corregida en Gajo (número, fecha, total) → se actualiza la MISMA factura
 //   - total $0 (sin cargo) → no se crea
+//   - las NOTAS DE CRÉDITO de Gajo NO entran solas: en Gajo se usan también para ajustes de costo
+//     que no son una NC real del proveedor (ej. Frigolar "se vendió a otra persona"). Admin refleja
+//     lo que se le debe y se le paga a cada proveedor, así que quedan en "Para revisar" y se
+//     importan a mano solo si el proveedor emitió la NC (Francisco, 19/12/26)
 //
 // Lo que ya estaba cargado en los dos sistemas antes de conectar no se toca: solo se vincula.
 //
@@ -107,7 +111,7 @@ export default async function handler(req, res) {
         const gf = await leerGajo(ctx, body.gajo_id);
         if (!gf) return json(res, 404, { error: 'No está en Gajo (Tero)' });
         if (await vinculado(ctx, gf.id)) return json(res, 200, { yaEstaba: true });
-        return json(res, 200, await importar(ctx, gf));
+        return json(res, 200, await importar(ctx, gf, { manual: true }));
       }
       case 'vincular': return json(res, 200, await vincular(ctx, body));
       case 'diferencias': return json(res, 200, await diferencias(ctx));
@@ -143,10 +147,11 @@ async function proveedorAdmin({ admin }, codigo) {
 }
 
 // ---------- Alta ----------
-async function importar(ctx, gf) {
+async function importar(ctx, gf, { manual = false } = {}) {
   const { admin } = ctx;
   if (gf.activo === false) return { ignorado: 'anulada en Gajo' };
   if (r2(gf.total) === 0) return { ignorado: 'sin cargo ($0)' };
+  if (esNC(gf) && !manual) return { ncRevisar: etiqueta(gf) };
   const prov = await proveedorAdmin(ctx, gf.proveedores?.codigo);
   if (!prov) return { pendiente: `El proveedor ${gf.proveedores?.nombre || ''} no tiene código o no está en Admin` };
 
@@ -378,7 +383,7 @@ async function vincular(ctx, body) {
 // Respaldo del aviso: lo nuevo que no llegó, correcciones y anulaciones de lo traído
 async function sincronizar(ctx) {
   const [g, vinc] = await Promise.all([todosGajo(ctx, '2000-01-01'), vinculadosAdmin(ctx)]);
-  const r = { creadas: [], vinculadas: [], actualizadas: [], anuladas: [], revisar: [], sinProveedor: [] };
+  const r = { creadas: [], vinculadas: [], actualizadas: [], anuladas: [], revisar: [], sinProveedor: [], ncRevisar: [] };
   for (const gf of g) {
     const v = vinc.get(gf.id);
     let out = null;
@@ -398,6 +403,7 @@ async function sincronizar(ctx) {
     else if (out.actualizada) r.actualizadas.push(`${out.actualizada}: ${out.campos.join(', ')}`);
     else if (out.anulada) r.anuladas.push(out.anulada);
     else if (out.revisar) r.revisar.push(`${out.revisar} (${out.motivo})`);
+    else if (out.ncRevisar) r.ncRevisar.push(out.ncRevisar);
     else if (out.pendiente) r.sinProveedor.push(`${etiqueta(gf)}: ${out.pendiente}`);
   }
   return r;

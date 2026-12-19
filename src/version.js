@@ -12,6 +12,13 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.8',
+    fecha: '19/12/26',
+    cambios: [
+      'Las notas de crédito cargadas en Gajo ya no entran solas a Admin: quedan en "Para revisar" del recuadro Gajo, porque en Gajo también se usan para ajustes de costo que no son una NC del proveedor',
+    ],
+  },
+  {
     version: 'V.7',
     fecha: '19/12/26',
     cambios: [
