@@ -8,7 +8,9 @@ import {
   TrendingUp, TrendingDown, Loader2, LogOut, Eye, Printer, RefreshCw, History
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
-import { supabase, MODO_PRUEBA } from './supabase';
+import { supabase, MODO_PRUEBA, TIPO_LINK_AUTH, setSoloConsulta } from './supabase';
+import { LoginScreen, ElegirClave, SinAcceso, SeccionUsuarios } from './Acceso';
+import { seccionesDePerfil, nombreRol } from './secciones';
 import { APP_VERSION, APP_FECHA, CHANGELOG } from './version';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -2324,65 +2326,61 @@ function ModalNotaCredito({ nota, proveedores, facturas, onClose, onSave, onDele
   );
 }
 
-// Pantalla de Login
-function LoginScreen({ onLogin }) {
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (password === 'admin1234') {
-      localStorage.setItem('tero_auth', 'true');
-      onLogin();
-    } else {
-      setError('Contraseña incorrecta');
-      setPassword('');
-    }
-  };
-
-  return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="glass rounded-2xl p-8 w-full max-w-sm">
-        <div className="text-center mb-6">
-          <h1 className="text-2xl font-bold text-slate-800">Tero Admin</h1>
-          <p className="text-sm text-slate-500 mt-1">Ingresá tu contraseña</p>
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => { setPassword(e.target.value); setError(''); }}
-              placeholder="Contraseña"
-              className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-center text-lg"
-              autoFocus
-            />
-          </div>
-          {error && (
-            <p className="text-red-500 text-sm text-center">{error}</p>
-          )}
-          <button
-            type="submit"
-            className="w-full px-4 py-3 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium hover:from-blue-600 hover:to-blue-700 transition-all"
-          >
-            Ingresar
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 function App() {
   // Detectar modo demo
   const [demoMode] = useState(() => isDemoMode());
 
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    // En modo demo, siempre autenticado
-    if (isDemoMode()) return true;
-    return localStorage.getItem('tero_auth') === 'true';
+  // ---- Sesión y perfil (Supabase Auth). En modo demo: super admin ficticio, sin login ----
+  // sesion: undefined = todavía no se sabe, null = sin login
+  const [sesion, setSesion] = useState(() => (isDemoMode() ? { user: { id: 'demo', email: 'demo@tero' } } : undefined));
+  // En demo se puede simular un rol: ?demo=true&rol=control&secciones=facturas,informes
+  const [perfil, setPerfil] = useState(() => {
+    if (!isDemoMode()) return undefined;
+    const q = new URLSearchParams(window.location.search);
+    const rol = ['administrador', 'control'].includes(q.get('rol')) ? q.get('rol') : 'superadmin';
+    return { rol, nombre: 'Demo', activo: true, secciones: (q.get('secciones') || '').split(',').filter(Boolean) };
   });
+  // Vino del link de invitación o de "olvidé mi contraseña": primero elige contraseña
+  const [debeElegirClave, setDebeElegirClave] = useState(() => !!TIPO_LINK_AUTH);
+  const isAuthenticated = !!sesion && !!perfil && perfil.activo !== false && !debeElegirClave;
+  const esSoloConsulta = perfil?.rol === 'control';
+  const esSuperadmin = perfil?.rol === 'superadmin';
+  const seccionesPermitidas = useMemo(() => seccionesDePerfil(perfil), [perfil]);
   const [activeTab, setActiveTab] = useState('dashboard');
+
+  useEffect(() => {
+    if (demoMode) return;
+    supabase.auth.getSession().then(({ data }) => setSesion(data.session || null));
+    const { data: sub } = supabase.auth.onAuthStateChange((evento, s) => {
+      setSesion(s || null);
+      if (evento === 'PASSWORD_RECOVERY') setDebeElegirClave(true);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, [demoMode]);
+
+  // Perfil del usuario logueado (rol y secciones)
+  const userId = sesion?.user?.id;
+  useEffect(() => {
+    if (demoMode) return;
+    if (!userId) { setPerfil(undefined); return; }
+    let vigente = true;
+    setPerfil(undefined);
+    supabase.from('perfiles').select('*').eq('user_id', userId).maybeSingle().then(({ data, error }) => {
+      if (!vigente) return;
+      if (error) console.error('Error al leer el perfil:', error);
+      setPerfil(data || null);
+    });
+    return () => { vigente = false; };
+  }, [userId, demoMode]);
+
+  // Rol control: bloquear escrituras en el cliente (la base también las rechaza)
+  useEffect(() => { setSoloConsulta(esSoloConsulta); }, [esSoloConsulta]);
+
+  // Pestaña que se muestra: la elegida si está permitida, si no la primera permitida.
+  // Se calcula en el render (no en un efecto) para que el rol control nunca vea, ni por un instante,
+  // una sección que no tiene habilitada.
+  const tabsPermitidas = esSuperadmin && !demoMode ? [...seccionesPermitidas, 'usuarios'] : seccionesPermitidas;
+  const tabVisible = tabsPermitidas.includes(activeTab) ? activeTab : (tabsPermitidas[0] || null);
   const [proveedores, setProveedores] = useState([]);
   const [facturas, setFacturas] = useState([]);
   const [empleados, setEmpleados] = useState([]);
@@ -2788,8 +2786,7 @@ function App() {
       if (inactivityTimer) clearTimeout(inactivityTimer);
       inactivityTimer = setTimeout(() => {
         // Cerrar sesión por inactividad
-        localStorage.removeItem('tero_auth');
-        setIsAuthenticated(false);
+        handleLogout();
       }, INACTIVITY_TIMEOUT);
     };
 
@@ -4011,9 +4008,11 @@ function App() {
     return { texto: `Vence en ${diff} días`, clase: 'text-slate-400' };
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('tero_auth');
-    setIsAuthenticated(false);
+  function handleLogout() {
+    // scope local: cierra la sesión de ESTE navegador (la del celular sigue)
+    if (!demoMode) supabase.auth.signOut({ scope: 'local' });
+    setSesion(null);
+    setPerfil(undefined);
     // Limpiar datos para que no se muestren datos viejos al re-loguearse
     setProveedores([]);
     setFacturas([]);
@@ -4030,8 +4029,34 @@ function App() {
     setLoading(true);
   };
 
-  if (!isAuthenticated) {
-    return <LoginScreen onLogin={() => setIsAuthenticated(true)} />;
+  // ---- Puertas de entrada ----
+  if (sesion === undefined || (sesion && perfil === undefined && !debeElegirClave)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-slate-400" />
+      </div>
+    );
+  }
+  if (!sesion) return <LoginScreen />;
+  if (debeElegirClave) {
+    return (
+      <ElegirClave
+        email={sesion.user?.email}
+        onListo={() => {
+          setDebeElegirClave(false);
+          // Limpiar ?bienvenida=1 de la dirección
+          window.history.replaceState(null, '', window.location.pathname);
+        }}
+      />
+    );
+  }
+  if (!perfil) {
+    return <SinAcceso email={sesion.user?.email} onSalir={handleLogout}
+      motivo="Tu usuario todavía no tiene permisos en Administración Tero. Pedíselos a Francisco." />;
+  }
+  if (perfil.activo === false) {
+    return <SinAcceso email={sesion.user?.email} onSalir={handleLogout}
+      motivo="Tu usuario está dado de baja." />;
   }
 
   return (
@@ -4077,6 +4102,10 @@ function App() {
               </div>
             </div>
             <div className="flex items-center gap-2 sm:gap-3">
+              <div className="hidden sm:block text-right leading-tight">
+                <div className="text-sm text-slate-700">{perfil.nombre || sesion.user?.email}</div>
+                <div className="text-xs text-slate-400">{nombreRol(perfil.rol)}{esSoloConsulta ? ' · solo consulta' : ''}</div>
+              </div>
               <button onClick={handleLogout} className="p-2 text-slate-500 hover:text-red-500 transition-colors" title="Cerrar sesión">
                 <LogOut className="w-5 h-5" />
               </button>
@@ -4100,12 +4129,13 @@ function App() {
             { id: 'pago-empleados', label: 'Pago Emp', icon: DollarSign },
             { id: 'pagos', label: 'Pagos', icon: CreditCard },
             { id: 'informes', label: 'Informes', icon: AlertCircle },
-          ].map(tab => (
+            { id: 'usuarios', label: 'Usuarios', icon: User },
+          ].filter(tab => (tab.id === 'usuarios' ? esSuperadmin && !demoMode : seccionesPermitidas.includes(tab.id))).map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-all text-sm font-medium whitespace-nowrap ${
-                activeTab === tab.id ? 'tab-active text-white' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                tabVisible === tab.id ? 'tab-active text-white' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
               }`}
             >
               <tab.icon className="w-4 h-4" />
@@ -4116,8 +4146,20 @@ function App() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-2 sm:px-6 pb-12">
+        {/* Rol control: aviso fijo de solo consulta */}
+        {esSoloConsulta && (
+          <div className="mb-3 px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-sm">
+            Tu usuario es de <b>solo consulta</b>: podés ver e imprimir, pero no cargar ni modificar datos.
+          </div>
+        )}
+        {!tabVisible && (
+          <div className="glass rounded-2xl p-8 text-center text-slate-500">Tu usuario no tiene secciones habilitadas. Pedíselas a Francisco.</div>
+        )}
+        {/* Usuarios (solo super admin) */}
+        {tabVisible === 'usuarios' && esSuperadmin && <SeccionUsuarios />}
+
         {/* Dashboard */}
-        {activeTab === 'dashboard' && (
+        {tabVisible === 'dashboard' && (
           <div className="space-y-6">
             {/* Stats Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -4509,7 +4551,7 @@ function App() {
         )}
 
         {/* INGRESOS */}
-        {activeTab === 'ingresos' && (
+        {tabVisible === 'ingresos' && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <h2 className="text-lg font-bold">Ingresos</h2>
@@ -5151,7 +5193,7 @@ function App() {
         )}
 
         {/* Facturas */}
-        {activeTab === 'facturas' && (
+        {tabVisible === 'facturas' && (
           <div className="space-y-4">
             {/* Barra de acciones y filtros */}
             <div className="glass rounded-2xl p-4">
@@ -5375,7 +5417,7 @@ function App() {
         )}
 
         {/* Proveedores */}
-        {activeTab === 'proveedores' && (
+        {tabVisible === 'proveedores' && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center">
               <h2 className="text-xl font-bold">Proveedores</h2>
@@ -5434,7 +5476,7 @@ function App() {
         )}
 
         {/* Empleados */}
-        {activeTab === 'empleados' && (() => {
+        {tabVisible === 'empleados' && (() => {
           // Separar empleados activos y ex empleados
           const empleadosActivos = empleados.filter(e => e.activo !== false);
           const exEmpleados = empleados.filter(e => e.activo === false);
@@ -5732,7 +5774,7 @@ function App() {
         })()}
 
         {/* Pago Proveedores */}
-        {activeTab === 'pago-proveedores' && (() => {
+        {tabVisible === 'pago-proveedores' && (() => {
           // Filtrar pagos a proveedores
           const pagosFiltrados = pagos.filter(p => {
             if (p.tipo !== 'factura' || p.estado_pago !== 'confirmado') return false;
@@ -6050,7 +6092,7 @@ function App() {
         })()}
 
         {/* Notas de Crédito */}
-        {activeTab === 'notas-credito' && (
+        {tabVisible === 'notas-credito' && (
           <div className="space-y-4">
             <div className="flex justify-between items-center">
               <h2 className="text-lg font-bold">Notas de Crédito Proveedores</h2>
@@ -6117,7 +6159,7 @@ function App() {
         )}
 
         {/* Pago Empleados */}
-        {activeTab === 'pago-empleados' && (() => {
+        {tabVisible === 'pago-empleados' && (() => {
           const pagosEmpleados = pagos.filter(p => p.tipo === 'sueldo' && p.estado_pago === 'confirmado');
 
           // Filtrar por fecha
@@ -6248,7 +6290,7 @@ function App() {
         })()}
 
         {/* Pagos - Consulta General */}
-        {activeTab === 'pagos' && (
+        {tabVisible === 'pagos' && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center">
               <h2 className="text-lg font-bold">Consulta de Pagos</h2>
@@ -6377,7 +6419,7 @@ function App() {
         )}
 
         {/* ORDENES DE PAGO */}
-        {activeTab === 'ordenes-pago' && (
+        {tabVisible === 'ordenes-pago' && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center">
               <h2 className="text-lg font-bold">Órdenes de Pago</h2>
@@ -6639,7 +6681,7 @@ function App() {
         )}
 
         {/* INFORMES */}
-        {activeTab === 'informes' && (
+        {tabVisible === 'informes' && (
           <div className="space-y-4">
             {/* Header con filtros de año y mes */}
             <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center">
