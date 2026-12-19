@@ -40,7 +40,8 @@ const TERO_ID = '6a36ee05-063b-4e42-973a-c05a8b003431';
 // Desde cuándo entra todo solo. Lo cargado en Gajo antes de esta hora se revisa a mano.
 const AUTO_DESDE = '2026-12-20T03:00:00Z'; // 20/12/26 00:00 hora Argentina
 // Comprobantes de Gajo con fecha desde acá que no están en Admin aparecen para revisar
-const REVISAR_DESDE = '2026-01-01';
+// Francisco 19/12/26: lo anterior a noviembre queda como está (los sistemas se estaban armando)
+const REVISAR_DESDE = '2026-11-01';
 // Diferencia de monto que se toma como redondeo: hasta acá la factura queda conciliada sola
 const TOLERANCIA = 10;
 const VENTANA_AVISO_MIN = 15;

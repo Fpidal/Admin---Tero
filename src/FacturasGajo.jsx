@@ -187,7 +187,7 @@ export default function FacturasGajo({ llamar, facturas, formatCurrency, formatD
       {verRevisar && nPend > 0 && (
         <div className="space-y-2">
           <p className="text-xs text-slate-500">
-            Cargados en Gajo en 2026, antes de conectar los dos sistemas, y que no están en Admin. Si ya la cargaste con otro número,
+            Cargados en Gajo desde noviembre, antes de conectar los dos sistemas, y que no están en Admin. Lo anterior a noviembre queda como estaba. Si ya la cargaste con otro número,
             elegila y tocá <b>Unir</b>; si falta, <b>Importar</b> la crea como pendiente de pago.
           </p>
           <div className="max-h-96 overflow-y-auto space-y-2">

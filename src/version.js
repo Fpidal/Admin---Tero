@@ -12,6 +12,13 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.9',
+    fecha: '19/12/26',
+    cambios: [
+      'Conciliación con Gajo solo desde noviembre 2026: lo anterior queda como estaba en Admin, sin diferencias ni facturas para revisar',
+    ],
+  },
+  {
     version: 'V.8',
     fecha: '19/12/26',
     cambios: [
