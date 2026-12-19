@@ -169,9 +169,9 @@ export default function FacturasGajo({ llamar, facturas, formatCurrency, formatD
                   {d.proveedor}{d.tabla === 'notas_credito' && <span className="ml-1 px-1.5 rounded bg-violet-50 text-violet-700">NC</span>}
                 </span>
                 <span className="mono text-slate-500" title={`En Gajo: ${d.numeroGajo}`}>{d.numero}</span>
-                <span className="mono w-28 text-right" title="Monto en Admin">A {formatCurrency(d.montoAdmin)}</span>
-                <span className="mono w-28 text-right" title="Monto en Gajo">G {formatCurrency(d.montoGajo)}</span>
-                <span className={`mono w-24 text-right font-semibold ${d.dif > 0 ? 'text-red-600' : 'text-emerald-700'}`} title="Admin menos Gajo">{formatCurrency(d.dif)}</span>
+                <span className="mono w-32 text-right whitespace-nowrap" title="Monto en Admin">A {formatCurrency(d.montoAdmin)}</span>
+                <span className="mono w-32 text-right whitespace-nowrap" title="Monto en Gajo">G {formatCurrency(d.montoGajo)}</span>
+                <span className={`mono w-28 text-right whitespace-nowrap font-semibold ${d.dif > 0 ? 'text-red-600' : 'text-emerald-700'}`} title="Admin menos Gajo">{formatCurrency(d.dif)}</span>
                 {d.tienePagos && <span className="px-1.5 rounded bg-slate-100 text-slate-500" title="Tiene pagos cargados en Admin">con pagos</span>}
                 <button data-escritura onClick={() => conciliar(d, 'admin')} disabled={trabajando === `d${d.admin_id}`}
                   className="px-2 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50">Dejar Admin</button>
