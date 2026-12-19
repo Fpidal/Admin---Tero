@@ -1,123 +1,106 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+/* Diseño D · "diario financiero". Los colores se redefinen en tailwind.config.js */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-* {
-  font-family: 'Poppins', sans-serif;
+:root {
+  --papel: #fff1e5;      /* fondo salmón */
+  --tarjeta: #fff9f3;    /* paneles */
+  --tinta: #33302e;      /* texto */
+  --gris: #6b625c;       /* texto secundario */
+  --linea: #e3d3c5;      /* líneas finas */
+  --bordo: #990f3d;      /* vencido / deuda */
+  --petroleo: #0d7680;   /* pagado / mejora */
+  --oxford: #0f5499;     /* acciones */
 }
 
-.mono {
-  font-family: 'JetBrains Mono', monospace;
+* {
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+/* Importes en ancho fijo: las columnas cierran al centavo */
+.mono, .mono * {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Títulos con serifa */
+h1, h2, h3, .font-serif, .font-serif * {
+  font-family: 'Source Serif 4', Georgia, serif;
+  letter-spacing: -0.005em;
 }
 
 body {
-  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+  background: var(--papel);
   min-height: 100vh;
-  color: #1e293b;
+  color: var(--tinta);
 }
 
+/* Paneles: planos, con línea fina, sin sombra ni vidrio */
 .glass {
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  background: var(--tarjeta);
+  border: 1px solid var(--linea);
+  box-shadow: none;
 }
 
-.glow {
-  box-shadow: 0 4px 20px rgba(59, 130, 246, 0.08);
+.glow { box-shadow: none; }
+
+.stat-card { transition: border-color 0.15s ease; }
+.stat-card:hover { border-color: var(--tinta); }
+
+/* Degradados → color pleno (el primero del degradado). Un diario no usa degradados */
+[class*="bg-gradient-to"] {
+  background-image: linear-gradient(var(--tw-gradient-from), var(--tw-gradient-from)) !important;
+}
+/* Texto con degradado (bg-clip-text) → tinta */
+.bg-clip-text {
+  background-image: none !important;
+  color: var(--tinta) !important;
+  -webkit-text-fill-color: var(--tinta);
 }
 
-.stat-card {
-  transition: all 0.3s ease;
-}
+/* Sombras de Tailwind, apagadas: separan las líneas, no las sombras */
+.shadow-sm, .shadow, .shadow-md, .shadow-lg, .shadow-xl { box-shadow: none !important; }
+.shadow-2xl { box-shadow: 0 10px 30px rgba(51, 48, 46, 0.18) !important; } /* modales */
 
-.stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(59, 130, 246, 0.12);
-}
-
+/* Pestaña activa: subrayado bordó, como la sección de un diario */
 .tab-active {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  color: white !important;
-  border: none;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  background: transparent;
+  color: var(--tinta) !important;
+  font-weight: 600;
+  box-shadow: inset 0 -3px 0 var(--bordo);
+  border-radius: 0 !important;
 }
 
-/* Estado badges */
-.badge-pendiente {
-  background: rgba(251, 191, 36, 0.15);
-  color: #b45309;
-  border: 1px solid rgba(251, 191, 36, 0.4);
-}
-
-.badge-pagada {
-  background: rgba(34, 197, 94, 0.15);
-  color: #15803d;
-  border: 1px solid rgba(34, 197, 94, 0.4);
-}
-
-.badge-vencida {
-  background: rgba(239, 68, 68, 0.15);
-  color: #b91c1c;
-  border: 1px solid rgba(239, 68, 68, 0.4);
-}
-
-.badge-parcial {
-  background: rgba(59, 130, 246, 0.15);
-  color: #1d4ed8;
-  border: 1px solid rgba(59, 130, 246, 0.4);
-}
-
-.badge-aprobar {
-  background: rgba(168, 85, 247, 0.15);
-  color: #7c3aed;
-  border: 1px solid rgba(168, 85, 247, 0.4);
-}
+/* Estado badges: fondo suave, sin bordes de color fuerte */
+.badge-pendiente { background: #f6e0c4; color: #7f4812; border: 1px solid #eec597; }
+.badge-pagada    { background: #d0e8e9; color: #09575f; border: 1px solid #a3d0d3; }
+.badge-vencida   { background: #f2d5de; color: #740b2e; border: 1px solid #e3aabd; }
+.badge-parcial   { background: #d9e5f1; color: #0b3f73; border: 1px solid #b5cce4; }
+.badge-aprobar   { background: #e5dbe7; color: #4c2f52; border: 1px solid #cbb7cf; }
 
 /* Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--papel); }
+::-webkit-scrollbar-thumb { background: #cdbcad; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #9c8e83; }
 
-::-webkit-scrollbar-track {
-  background: rgba(226, 232, 240, 0.5);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(59, 130, 246, 0.4);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(59, 130, 246, 0.6);
-}
-
-/* Inputs y selects para tema claro */
+/* Inputs */
 input, select, textarea {
-  color: #1e293b !important;
+  color: var(--tinta) !important;
 }
+input::placeholder { color: #9c8e83 !important; }
+select option { background: white; color: var(--tinta); }
 
-input::placeholder {
-  color: #94a3b8 !important;
-}
-
-select option {
-  background: white;
-  color: #1e293b;
-}
-
-/* Tablas */
+/* Tablas: encabezado gris con línea de tinta, filas separadas por línea fina */
 table th {
-  color: #64748b;
+  color: var(--gris);
+  font-weight: 500;
 }
-
-table td {
-  color: #334155;
-}
+table thead tr { border-bottom: 1px solid var(--tinta) !important; }
+table td { color: #45403c; }
 
 /* ===== MOBILE OPTIMIZATIONS ===== */
 
@@ -147,16 +130,15 @@ html, body {
   /* Cada fila es una tarjeta */
   table tbody tr {
     display: block;
-    background: white;
-    border-radius: 12px;
+    background: var(--tarjeta);
+    border-radius: 6px;
     padding: 12px;
     margin-bottom: 8px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--linea);
   }
 
   table tbody tr:hover {
-    background: #f8fafc;
+    background: #fbf3ea;
   }
 
   /* Celdas en grid de 2 columnas */
@@ -177,7 +159,7 @@ html, body {
     font-weight: 600;
     font-size: 13px;
     padding-bottom: 8px !important;
-    border-bottom: 1px solid #e2e8f0 !important;
+    border-bottom: 1px solid var(--linea) !important;
     margin-bottom: 8px;
   }
 
@@ -186,7 +168,7 @@ html, body {
     width: 100%;
     text-align: right !important;
     padding-top: 8px !important;
-    border-top: 1px solid #e2e8f0 !important;
+    border-top: 1px solid var(--linea) !important;
     margin-top: 8px;
   }
 
@@ -228,7 +210,7 @@ html, body {
   /* Footer de tablas (totales) */
   table tfoot {
     display: block;
-    background: #f1f5f9;
+    background: #f4e7da;
     border-radius: 12px;
     padding: 12px;
     margin-top: 8px;
@@ -249,7 +231,7 @@ html, body {
 
   table tfoot td:first-child {
     width: 100%;
-    border-bottom: 1px solid #cbd5e1;
+    border-bottom: 1px solid #cdbcad;
     margin-bottom: 8px;
     padding-bottom: 8px !important;
   }
@@ -274,3 +256,24 @@ html, body {
 /* Rol control (solo consulta): se ocultan los botones que cargan, editan o borran.
    Se marcan con data-escritura en App.jsx. La base igual rechaza cualquier escritura. */
 .solo-consulta [data-escritura] { display: none !important; }
+
+/* ===== Diseño D: retoques ===== */
+/* Íconos en cuadradito de color → contorno de tinta, sin relleno */
+[class*="bg-gradient-to-br"]:has(> svg:only-child) {
+  background-image: none !important;
+  background-color: transparent !important;
+  border: 1px solid var(--linea);
+  color: var(--gris) !important;
+}
+[class*="bg-gradient-to-br"]:has(> svg:only-child) svg { color: var(--gris) !important; }
+
+/* Los tonos 400 (pensados para el viejo fondo oscuro) quedan lavados sobre papel:
+   se llevan al tono 600 de la misma paleta */
+.text-blue-400 { color: #0d4a87 !important; }
+.text-emerald-400, .text-green-400, .text-cyan-400 { color: #0b6770 !important; }
+.text-amber-400, .text-orange-400 { color: #9c5916 !important; }
+.text-red-400, .text-rose-400 { color: #870d36 !important; }
+.text-purple-400 { color: #5c3963 !important; }
+
+/* Cifras grandes: un poco más de peso y en tinta los totales neutros */
+.stat-card .mono { font-weight: 600; }

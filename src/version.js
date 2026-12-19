@@ -34,6 +34,10 @@ export const CHANGELOG = [
       'Editar el monto de una factura actualiza si está pagada o pendiente. Las NC de venta actualizan el estado de su factura',
       'Pagos y NC: no se puede guardar un monto vacío o en cero',
       'Versión y Novedades: debajo del título se ve la versión; al tocarla se abre este historial',
+      'Ingreso con usuario y contraseña propios (ya no hay una clave compartida). "Olvidé mi contraseña" manda un link por mail',
+      'Usuarios: el super admin invita por mail y elige el rol. Administrador ve y carga todo; Control ve solo las secciones elegidas y no puede modificar nada',
+      'Arriba a la derecha se ve quién está conectado y con qué rol',
+      'Nuevo diseño: fondo papel, títulos con serifa y cifras en columnas parejas. Bordó para lo vencido, petróleo para lo pagado',
     ],
   },
 ];
