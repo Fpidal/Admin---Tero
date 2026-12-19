@@ -27,9 +27,10 @@ const ADMIN_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GAJO_URL = process.env.GAJO_SUPABASE_URL || 'https://duwxclppeqqqiovalnjn.supabase.co';
 const GAJO_KEY = process.env.GAJO_SERVICE_ROLE_KEY;
 const RESTAURANTE = 'Tero';
-// Al sincronizar, se envían a Gajo los proveedores de Admin creados desde esta fecha.
-// Los que ya existían en Admin y no en Gajo (contadora, DJ, etc.) no se mandan solos.
-const ENVIAR_DESDE = '2026-12-19T00:00:00Z';
+// Al sincronizar se envían a Gajo TODOS los proveedores de Admin que falten allá (decisión de
+// Francisco 19/12/26: las dos listas iguales, aunque algunos hoy no se usen en Tero).
+// Para limitar a los creados desde una fecha, poner una fecha ISO acá.
+const ENVIAR_DESDE = null;
 
 const json = (res, status, body) => res.status(status).json(body);
 const opciones = { auth: { persistSession: false, autoRefreshToken: false } };
