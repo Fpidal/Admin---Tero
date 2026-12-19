@@ -17,6 +17,8 @@ const ADMIN_URL = process.env.SUPABASE_URL || 'https://kvdnbnfcfhxxznxngxre.supa
 const ADMIN_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GAJO_URL = process.env.GAJO_SUPABASE_URL || 'https://duwxclppeqqqiovalnjn.supabase.co';
 const GAJO_KEY = process.env.GAJO_SERVICE_ROLE_KEY;
+// Gajo es SOLO Tero. Se filtra por el id del restaurante (no por el nombre, que se puede editar)
+const TERO_ID = '6a36ee05-063b-4e42-973a-c05a8b003431';
 const RESTAURANTE = 'Tero';
 
 const json = (res, status, body) => res.status(status).json(body);
@@ -44,7 +46,7 @@ export default async function handler(req, res) {
 
   try {
     const gajo = createClient(GAJO_URL, GAJO_KEY, opciones);
-    const { data: rest, error: errRest } = await gajo.from('restaurantes').select('id').eq('nombre_fantasia', RESTAURANTE).maybeSingle();
+    const { data: rest, error: errRest } = await gajo.from('restaurantes').select('id').eq('id', TERO_ID).maybeSingle();
     if (errRest) throw errRest;
     if (!rest) return json(res, 404, { error: `No se encontró el restaurante ${RESTAURANTE} en Gajo` });
 

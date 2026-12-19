@@ -26,6 +26,8 @@ const ADMIN_URL = process.env.SUPABASE_URL || 'https://kvdnbnfcfhxxznxngxre.supa
 const ADMIN_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GAJO_URL = process.env.GAJO_SUPABASE_URL || 'https://duwxclppeqqqiovalnjn.supabase.co';
 const GAJO_KEY = process.env.GAJO_SERVICE_ROLE_KEY;
+// Gajo es SOLO Tero. Se filtra por el id del restaurante (no por el nombre, que se puede editar)
+const TERO_ID = '6a36ee05-063b-4e42-973a-c05a8b003431';
 const RESTAURANTE = 'Tero';
 // Al sincronizar se envían a Gajo TODOS los proveedores de Admin que falten allá (decisión de
 // Francisco 19/12/26: las dos listas iguales, aunque algunos hoy no se usen en Tero).
@@ -113,7 +115,7 @@ export default async function handler(req, res) {
 
   try {
     const gajo = createClient(GAJO_URL, GAJO_KEY, opciones);
-    const { data: rest, error: errRest } = await gajo.from('restaurantes').select('id').eq('nombre_fantasia', RESTAURANTE).maybeSingle();
+    const { data: rest, error: errRest } = await gajo.from('restaurantes').select('id').eq('id', TERO_ID).maybeSingle();
     if (errRest) throw errRest;
     if (!rest) return json(res, 404, { error: `No se encontró el restaurante ${RESTAURANTE} en Gajo` });
 
@@ -228,7 +230,7 @@ async function desdeGajo(admin, body) {
   if (!GAJO_KEY) throw new Error('Falta GAJO_SERVICE_ROLE_KEY');
   if (typeof body.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.id)) return { ignorado: 'id inválido' };
   const gajo = createClient(GAJO_URL, GAJO_KEY, opciones);
-  const { data: rest } = await gajo.from('restaurantes').select('id').eq('nombre_fantasia', RESTAURANTE).maybeSingle();
+  const { data: rest } = await gajo.from('restaurantes').select('id').eq('id', TERO_ID).maybeSingle();
   if (!rest) throw new Error(`No se encontró ${RESTAURANTE} en Gajo`);
   const { data: pg, error } = await gajo.from('proveedores').select('*').eq('id', body.id).eq('restaurante_id', rest.id).maybeSingle();
   if (error) throw error;
