@@ -8,7 +8,7 @@ import {
   TrendingUp, TrendingDown, Loader2, LogOut, Eye, Printer, RefreshCw, History
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
-import { supabase } from './supabase';
+import { supabase, MODO_PRUEBA } from './supabase';
 import { APP_VERSION, APP_FECHA, CHANGELOG } from './version';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -87,6 +87,23 @@ const aniosHastaHoy = () => {
   const actual = new Date().getFullYear();
   return Array.from({ length: actual - ANIO_INICIO + 1 }, (_, i) => ANIO_INICIO + i);
 };
+
+// Filtro "mes puntual": compara mes Y año (antes "Diciembre" sumaba diciembre de todos los años).
+// anio = 'todos' compara solo el mes.
+const coincideMesAnio = (fechaStr, mes, anio) => {
+  const d = new Date(fechaStr + 'T12:00:00');
+  return d.getMonth() === parseInt(mes) && (anio === 'todos' || d.getFullYear() === parseInt(anio));
+};
+
+// Selector de año que acompaña a un filtro de mes. Se muestra solo cuando hay un mes puntual elegido.
+function SelectorAnio({ value, onChange, className }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className={className} title="Año del mes elegido">
+      {aniosHastaHoy().slice().reverse().map(a => <option key={a} value={a}>{a}</option>)}
+      <option value="todos">Todos los años</option>
+    </select>
+  );
+}
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
@@ -287,24 +304,25 @@ function ModalInformeProveedor({ onClose, proveedores, facturas, pagos, notasCre
     const facturasProveedor = facturas
       .filter(f => f.proveedor_id === parseInt(proveedorId))
       .filter(f => {
-        if (!fechaDesde) return true;
-        return f.fecha >= fechaDesde && f.fecha <= fechaHasta;
+        // Desde y Hasta se aplican por separado: con solo 'Hasta' también se filtra
+        return (!fechaDesde || f.fecha >= fechaDesde) && (!fechaHasta || f.fecha <= fechaHasta);
       })
       .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
     const pagosProveedor = pagos
-      .filter(p => p.tipo === 'factura' && p.descripcion?.includes(prov?.nombre))
+      // Por id de proveedor (no por nombre en la descripción) y solo confirmados: los pendientes en orden todavía no se pagaron
+      .filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado' && parseInt(p.referencia_id) === parseInt(proveedorId))
       .filter(p => {
-        if (!fechaDesde) return true;
-        return p.fecha >= fechaDesde && p.fecha <= fechaHasta;
+        // Desde y Hasta se aplican por separado: con solo 'Hasta' también se filtra
+        return (!fechaDesde || p.fecha >= fechaDesde) && (!fechaHasta || p.fecha <= fechaHasta);
       })
       .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
     const ncProveedor = notasCredito
       .filter(nc => nc.proveedor_id === parseInt(proveedorId))
       .filter(nc => {
-        if (!fechaDesde) return true;
-        return nc.fecha >= fechaDesde && nc.fecha <= fechaHasta;
+        // Desde y Hasta se aplican por separado: con solo 'Hasta' también se filtra
+        return (!fechaDesde || nc.fecha >= fechaDesde) && (!fechaHasta || nc.fecha <= fechaHasta);
       })
       .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
@@ -427,7 +445,7 @@ function ModalInformeProveedor({ onClose, proveedores, facturas, pagos, notasCre
         return [
           formatDate(nc.fecha),
           nc.numero || '-',
-          nc.motivo || '-',
+          nc.concepto || '-',
           factura?.numero || '-',
           formatCurrencyPDF(nc.monto)
         ];
@@ -572,7 +590,7 @@ function ModalInformeProveedor({ onClose, proveedores, facturas, pagos, notasCre
 }
 
 // Modal Informe Cliente
-function ModalInformeCliente({ onClose, clientes, facturasVenta, cobros }) {
+function ModalInformeCliente({ onClose, clientes, facturasVenta, cobros, notasCreditoVenta = [] }) {
   const [clienteId, setClienteId] = useState('');
   const [fechaDesde, setFechaDesde] = useState('');
   const [fechaHasta, setFechaHasta] = useState(hoyISO());
@@ -592,16 +610,16 @@ function ModalInformeCliente({ onClose, clientes, facturasVenta, cobros }) {
       const facturasCliente = facturasVenta
         .filter(f => f.cliente_id === parseInt(clienteId))
         .filter(f => {
-          if (!fechaDesde) return true;
-          return f.fecha >= fechaDesde && f.fecha <= fechaHasta;
+          // Desde y Hasta se aplican por separado: con solo 'Hasta' también se filtra
+          return (!fechaDesde || f.fecha >= fechaDesde) && (!fechaHasta || f.fecha <= fechaHasta);
         })
         .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
       const cobrosCliente = cobros
         .filter(c => c.cliente_id === parseInt(clienteId))
         .filter(c => {
-          if (!fechaDesde) return true;
-          return c.fecha >= fechaDesde && c.fecha <= fechaHasta;
+          // Desde y Hasta se aplican por separado: con solo 'Hasta' también se filtra
+          return (!fechaDesde || c.fecha >= fechaDesde) && (!fechaHasta || c.fecha <= fechaHasta);
         })
         .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
@@ -724,7 +742,12 @@ function ModalInformeCliente({ onClose, clientes, facturasVenta, cobros }) {
       const totalFacturasSum = facturasCliente.reduce((sum, f) => sum + (parseFloat(f.monto) || 0), 0);
       const totalCobrosSum = cobrosCliente.filter(c => c.metodo !== 'Retención').reduce((sum, c) => sum + (parseFloat(c.monto) || 0), 0);
       const totalRetencionesSum = cobrosCliente.filter(c => c.metodo === 'Retención').reduce((sum, c) => sum + (parseFloat(c.monto) || 0), 0);
-      const saldoPendiente = totalFacturasSum - totalCobrosSum - totalRetencionesSum;
+      // NC de venta del cliente en el período: restan del saldo, igual que en la pantalla de Cta. Corriente
+      const totalNCSum = notasCreditoVenta
+        .filter(nc => parseInt(nc.cliente_id) === parseInt(clienteId))
+        .filter(nc => (!fechaDesde || nc.fecha >= fechaDesde) && (!fechaHasta || nc.fecha <= fechaHasta))
+        .reduce((sum, nc) => sum + (parseFloat(nc.monto) || 0), 0);
+      const saldoPendiente = totalFacturasSum - totalCobrosSum - totalRetencionesSum - totalNCSum;
 
       doc.setFontSize(10);
       doc.setFont('helvetica', 'normal');
@@ -733,6 +756,8 @@ function ModalInformeCliente({ onClose, clientes, facturasVenta, cobros }) {
       doc.text(`Total Cobros: ${formatCurrencyPDF(totalCobrosSum)}`, 14, yPos);
       yPos += 6;
       doc.text(`Total Retenciones: ${formatCurrencyPDF(totalRetencionesSum)}`, 14, yPos);
+      yPos += 6;
+      doc.text(`Total Notas de Crédito: ${formatCurrencyPDF(totalNCSum)}`, 14, yPos);
       yPos += 8;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
@@ -872,10 +897,11 @@ function ModalProveedor({ proveedor, onClose, onSave, onDelete }) {
     e.preventDefault();
     setError(null);
     setSaving(true);
-    // Solo enviar categoria y condicion_pago si tienen valor
+    // Sin categoría y Contado se guardan como vacío (null). Antes se omitían del update,
+    // así que al editar no se podía volver a "Contado" ni sacar la categoría.
     const dataToSave = { ...form };
-    if (!dataToSave.categoria) delete dataToSave.categoria;
-    if (dataToSave.condicion_pago === 0) delete dataToSave.condicion_pago;
+    if (!dataToSave.categoria) dataToSave.categoria = null;
+    if (!dataToSave.condicion_pago) dataToSave.condicion_pago = null;
     const result = await onSave(dataToSave);
     setSaving(false);
     if (result?.error) {
@@ -2054,8 +2080,12 @@ function ModalEditPago({ pago, onClose, onSave, onDelete }) {
     e.preventDefault();
     setError(null);
 
-    const nuevoMonto = parseFloat(form.monto);
+    const nuevoMonto = redondear2(parseFloat(form.monto));
     const montoOriginal = parseFloat(pago.monto);
+    if (!Number.isFinite(parseFloat(form.monto)) || nuevoMonto <= 0) {
+      setError('El monto tiene que ser mayor a cero.');
+      return;
+    }
 
     // Si el monto cambió, pedir motivo
     let motivoModificacion = null;
@@ -2204,10 +2234,15 @@ function ModalNotaCredito({ nota, proveedores, facturas, onClose, onSave, onDele
     setSaving(true);
     const dataToSave = {
       ...form,
-      monto: parseFloat(form.monto),
+      monto: redondear2(parseFloat(form.monto)),
       factura_id: form.factura_id ? parseInt(form.factura_id) : null,
       proveedor_id: parseInt(form.proveedor_id)
     };
+    if (!Number.isFinite(parseFloat(form.monto)) || dataToSave.monto <= 0) {
+      setError('El monto de la nota de crédito tiene que ser mayor a cero.');
+      setSaving(false);
+      return;
+    }
     const result = await onSave(dataToSave);
     setSaving(false);
     if (result?.error) {
@@ -2393,8 +2428,14 @@ function App() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [filtroMesPago, setFiltroMesPago] = useState('todos');
+  const [filtroAnioPago, setFiltroAnioPago] = useState(new Date().getFullYear().toString());
   const [filtroTipoPago, setFiltroTipoPago] = useState('todos');
-  const [filtroMesEmpleado, setFiltroMesEmpleado] = useState('todos');
+  const [filtroMesEmpleado, setFiltroMesEmpleado] = useState('todos'); // solapa Pago Empleados
+  const [filtroAnioPagoEmp, setFiltroAnioPagoEmp] = useState(new Date().getFullYear().toString());
+  // La solapa Empleados tiene su propio filtro: compartirlo con Pago Empleados rompía la vista
+  // (Pago Empleados tiene opciones como "Últ. 7 días" que Empleados no entiende)
+  const [filtroMesEmpleadosTab, setFiltroMesEmpleadosTab] = useState('todos');
+  const [filtroAnioEmpleadosTab, setFiltroAnioEmpleadosTab] = useState(new Date().getFullYear().toString());
   const [filtroConceptoEmpleado, setFiltroConceptoEmpleado] = useState('todos');
   const [filtroPuestosEmpleado, setFiltroPuestosEmpleado] = useState([]); // Array de puestos seleccionados
   const [showFiltroPuestos, setShowFiltroPuestos] = useState(false); // Mostrar dropdown de puestos
@@ -2431,6 +2472,7 @@ function App() {
   // Filtros para Facturas de Venta (Ingresos)
   const [filtroClienteFacturaVenta, setFiltroClienteFacturaVenta] = useState('todos');
   const [filtroMesFacturaVenta, setFiltroMesFacturaVenta] = useState('todos');
+  const [filtroAnioFacturaVenta, setFiltroAnioFacturaVenta] = useState(new Date().getFullYear().toString());
   const [filtroEstadoFacturaVenta, setFiltroEstadoFacturaVenta] = useState('todos');
 
   // Filtros para Pago Proveedores
@@ -2842,7 +2884,8 @@ function App() {
 
     const { error } = await supabase.from('facturas').update(facturaData).eq('id', id);
     if (!error) {
-      await fetchFacturas();
+      // Si cambió el monto, la factura puede pasar de pagada a pendiente (o al revés)
+      await actualizarEstadosFacturas();
       setShowModal(null);
       setSelectedItem(null);
     }
@@ -3230,6 +3273,8 @@ function App() {
   const createNotaCreditoVenta = async (nc) => {
     const { error } = await supabase.from('notas_credito_venta').insert([nc]);
     if (!error) {
+      // La NC baja el saldo de su factura: puede pasar a cobrada
+      if (nc.factura_venta_id) await actualizarEstadoFacturaVenta(parseInt(nc.factura_venta_id));
       await fetchNotasCreditoVenta();
       setShowModal(null);
       setSelectedItem(null);
@@ -3238,8 +3283,12 @@ function App() {
   };
 
   const updateNotaCreditoVenta = async (id, nc) => {
+    const anterior = notasCreditoVenta.find(n => n.id === id);
     const { error } = await supabase.from('notas_credito_venta').update(nc).eq('id', id);
     if (!error) {
+      // Recalcular la factura nueva y, si cambió, también la anterior
+      const ids = new Set([anterior?.factura_venta_id, nc.factura_venta_id].filter(Boolean).map(x => parseInt(x)));
+      for (const fid of ids) await actualizarEstadoFacturaVenta(fid);
       await fetchNotasCreditoVenta();
       setShowModal(null);
       setSelectedItem(null);
@@ -3249,22 +3298,32 @@ function App() {
 
   const deleteNotaCreditoVenta = async (id) => {
     if (!confirm('¿Estás seguro de eliminar esta nota de crédito?')) return;
+    const anterior = notasCreditoVenta.find(n => n.id === id);
     const { error } = await supabase.from('notas_credito_venta').delete().eq('id', id);
-    if (!error) await fetchNotasCreditoVenta();
+    if (!error) {
+      // Sin la NC, la factura puede volver a tener saldo
+      if (anterior?.factura_venta_id) await actualizarEstadoFacturaVenta(parseInt(anterior.factura_venta_id));
+      await fetchNotasCreditoVenta();
+    }
   };
 
   // Actualizar estado de factura de venta según cobros
   const actualizarEstadoFacturaVenta = async (facturaId) => {
     // Obtener cobros directamente de la base para evitar problemas de timing
-    const { data: cobrosDB } = await supabase.from('cobros').select('*').eq('factura_venta_id', facturaId);
-    const totalCobros = (cobrosDB || []).reduce((sum, c) => sum + (parseFloat(c.monto) || 0), 0);
-
+    const { data: cobrosDB, error: e1 } = await supabase.from('cobros').select('*').eq('factura_venta_id', facturaId);
     // Obtener NC de esta factura
-    const { data: ncDB } = await supabase.from('notas_credito_venta').select('*').eq('factura_venta_id', facturaId);
-    const totalNC = (ncDB || []).reduce((sum, nc) => sum + (parseFloat(nc.monto) || 0), 0);
-
+    const { data: ncDB, error: e2 } = await supabase.from('notas_credito_venta').select('*').eq('factura_venta_id', facturaId);
     // Obtener la factura
-    const { data: facturaDB } = await supabase.from('facturas_venta').select('*').eq('id', facturaId).single();
+    const { data: facturaDB, error: e3 } = await supabase.from('facturas_venta').select('*').eq('id', facturaId).single();
+
+    // Si falló alguna lectura no se toca el estado: con cobros vacíos por un error de red,
+    // una factura cobrada volvería a "pendiente"
+    if (e1 || e2 || e3) {
+      console.error('actualizarEstadoFacturaVenta: falló la lectura, no se cambia el estado', e1 || e2 || e3);
+      return;
+    }
+    const totalCobros = (cobrosDB || []).reduce((sum, c) => sum + (parseFloat(c.monto) || 0), 0);
+    const totalNC = (ncDB || []).reduce((sum, nc) => sum + (parseFloat(nc.monto) || 0), 0);
 
     if (facturaDB) {
       const montoFactura = parseFloat(facturaDB.monto) || 0;
@@ -3633,7 +3692,8 @@ function App() {
     const cantidadPagosProveedoresMes = pagosProveedoresMes.length;
 
     // Total de sueldos fijos
-    const totalSueldosFijos = empleados.reduce((sum, e) => sum + (e.sueldo || 0), 0);
+    // Solo empleados activos: los dados de baja no cobran sueldo
+    const totalSueldosFijos = empleados.filter(e => e.activo !== false).reduce((sum, e) => sum + (e.sueldo || 0), 0);
 
     return {
       facturasPendientes: facturasPendientes.length,
@@ -3762,11 +3822,7 @@ function App() {
     const pagosMap = {};
     pagos
       .filter(p => p.tipo === 'sueldo' && p.estado_pago === 'confirmado')
-      .filter(p => {
-        if (filtroMesEmpleado === 'todos') return true;
-        const fechaPago = new Date(p.fecha + 'T12:00:00');
-        return fechaPago.getMonth() === parseInt(filtroMesEmpleado);
-      })
+      .filter(p => filtroMesEmpleadosTab === 'todos' || coincideMesAnio(p.fecha, filtroMesEmpleadosTab, filtroAnioEmpleadosTab))
       .forEach(p => {
         // Usar referencia_id directamente (más confiable que buscar por nombre)
         if (p.referencia_id) {
@@ -3774,19 +3830,15 @@ function App() {
         }
       });
     return pagosMap;
-  }, [pagos, filtroMesEmpleado]);
+  }, [pagos, filtroMesEmpleadosTab, filtroAnioEmpleadosTab]);
 
   // Total pagado a empleados en el mes seleccionado (suma directa de pagos confirmados)
   const totalPagadoEmpleadosMes = useMemo(() => {
     return pagos
       .filter(p => p.tipo === 'sueldo' && p.estado_pago === 'confirmado')
-      .filter(p => {
-        if (filtroMesEmpleado === 'todos') return true;
-        const fechaPago = new Date(p.fecha + 'T12:00:00');
-        return fechaPago.getMonth() === parseInt(filtroMesEmpleado);
-      })
+      .filter(p => filtroMesEmpleadosTab === 'todos' || coincideMesAnio(p.fecha, filtroMesEmpleadosTab, filtroAnioEmpleadosTab))
       .reduce((sum, p) => sum + (parseFloat(p.monto) || 0), 0);
-  }, [pagos, filtroMesEmpleado]);
+  }, [pagos, filtroMesEmpleadosTab, filtroAnioEmpleadosTab]);
 
   // Combinar pagos confirmados y NC aplicadas para mostrar en sección Pagos
   const pagosYNC = useMemo(() => {
@@ -3992,6 +4044,12 @@ function App() {
             Modo Demo - Los datos mostrados son ficticios
             <span className="animate-pulse">●</span>
           </span>
+        </div>
+      )}
+      {/* Banner Modo Prueba: datos reales, sin guardar */}
+      {MODO_PRUEBA && (
+        <div className="bg-slate-800 text-white text-center py-2 text-sm font-medium sticky top-0 z-50">
+          Modo prueba · Datos reales · No se guarda ningún cambio
         </div>
       )}
       {/* Header */}
@@ -4433,7 +4491,7 @@ function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {pagos.slice(0, 5).map(p => (
+                    {pagos.filter(p => p.estado_pago === 'confirmado').slice(0, 5).map(p => (
                       <tr key={p.id} className="border-b border-slate-100">
                         <td className="py-3 text-sm">{formatDate(p.fecha)}</td>
                         <td className="py-3 text-sm">{p.descripcion}</td>
@@ -4536,7 +4594,7 @@ function App() {
                   hace7dias.setDate(hace7dias.getDate() - 7);
                   matchMes = fechaFactura >= hace7dias;
                 } else if (filtroMesFacturaVenta !== 'todos') {
-                  matchMes = fechaFactura.getMonth() === parseInt(filtroMesFacturaVenta);
+                  matchMes = coincideMesAnio(f.fecha, filtroMesFacturaVenta, filtroAnioFacturaVenta);
                 }
                 return matchCliente && matchMes && matchEstado;
               });
@@ -4563,6 +4621,9 @@ function App() {
                     <option value="ultimos7">Últ. 7 días</option>
                     {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
                   </select>
+                  {!['todos', 'hoy', 'ayer', 'ultimos7'].includes(filtroMesFacturaVenta) && (
+                    <SelectorAnio value={filtroAnioFacturaVenta} onChange={setFiltroAnioFacturaVenta} className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-xs" />
+                  )}
                   <select
                     value={filtroEstadoFacturaVenta}
                     onChange={(e) => setFiltroEstadoFacturaVenta(e.target.value)}
@@ -5414,16 +5475,21 @@ function App() {
             <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
               <h2 className="text-xl font-bold">Empleados</h2>
               <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
-                <select
-                  value={filtroMesEmpleado}
-                  onChange={(e) => setFiltroMesEmpleado(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
-                >
-                  <option value="todos">Todos los meses</option>
-                  {MESES.map((mes, index) => (
-                    <option key={index} value={index}>{mes}</option>
-                  ))}
-                </select>
+                <div className="flex gap-2">
+                  <select
+                    value={filtroMesEmpleadosTab}
+                    onChange={(e) => setFiltroMesEmpleadosTab(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
+                  >
+                    <option value="todos">Todos los meses</option>
+                    {MESES.map((mes, index) => (
+                      <option key={index} value={index}>{mes}</option>
+                    ))}
+                  </select>
+                  {filtroMesEmpleadosTab !== 'todos' && (
+                    <SelectorAnio value={filtroAnioEmpleadosTab} onChange={setFiltroAnioEmpleadosTab} className="px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm" />
+                  )}
+                </div>
                 {/* Dropdown filtro por puestos */}
                 <div className="relative">
                   <button
@@ -5495,7 +5561,7 @@ function App() {
                       <th className="px-5 py-4 font-medium">Ingreso</th>
                       <th className="px-5 py-4 font-medium">Banco</th>
                       <th className="px-5 py-4 font-medium text-right">Sueldo</th>
-                      <th className="px-5 py-4 font-medium text-right">Pagado {filtroMesEmpleado !== 'todos' ? MESES[parseInt(filtroMesEmpleado)] : ''}</th>
+                      <th className="px-5 py-4 font-medium text-right">Pagado {filtroMesEmpleadosTab !== 'todos' ? `${MESES[parseInt(filtroMesEmpleadosTab)]}${filtroAnioEmpleadosTab !== 'todos' ? ' ' + filtroAnioEmpleadosTab : ''}` : ''}</th>
                       <th className="px-5 py-4 font-medium text-right">Acciones</th>
                     </tr>
                   </thead>
@@ -5557,7 +5623,7 @@ function App() {
               <div className="glass rounded-2xl p-5 glow">
                 <div className="flex justify-between items-center">
                   <div>
-                    <h3 className="text-lg font-semibold">Pagado {filtroMesEmpleado !== 'todos' ? MESES[parseInt(filtroMesEmpleado)] : 'Total'}</h3>
+                    <h3 className="text-lg font-semibold">Pagado {filtroMesEmpleadosTab !== 'todos' ? `${MESES[parseInt(filtroMesEmpleadosTab)]}${filtroAnioEmpleadosTab !== 'todos' ? ' ' + filtroAnioEmpleadosTab : ''}` : 'Total'}</h3>
                     <p className="text-slate-400 text-sm">{Object.keys(pagosPorEmpleado).length} empleados con pagos</p>
                   </div>
                   <p className="text-2xl font-bold mono text-emerald-500">{formatCurrency(totalPagadoEmpleadosMes)}</p>
@@ -5670,11 +5736,8 @@ function App() {
           // Filtrar pagos a proveedores
           const pagosFiltrados = pagos.filter(p => {
             if (p.tipo !== 'factura' || p.estado_pago !== 'confirmado') return false;
-            // Filtro por proveedor (buscar en descripción)
-            if (filtroProveedorPagoProv !== 'todos') {
-              const proveedor = proveedores.find(prov => prov.id === parseInt(filtroProveedorPagoProv));
-              if (!proveedor || !p.descripcion.includes(proveedor.nombre)) return false;
-            }
+            // Filtro por proveedor: por id (referencia_id), no por el nombre dentro de la descripción
+            if (filtroProveedorPagoProv !== 'todos' && parseInt(p.referencia_id) !== parseInt(filtroProveedorPagoProv)) return false;
             // Filtro por fecha específica o mes/año
             const fechaPago = new Date(p.fecha + 'T12:00:00');
             const hoy = new Date();
@@ -6073,7 +6136,7 @@ function App() {
               hace15dias.setDate(hace15dias.getDate() - 15);
               return fechaPago >= hace15dias;
             }
-            return fechaPago.getMonth() === parseInt(filtroMesEmpleado);
+            return coincideMesAnio(p.fecha, filtroMesEmpleado, filtroAnioPagoEmp);
           });
 
           // Filtrar por concepto
@@ -6102,6 +6165,9 @@ function App() {
                   <option value="ultimos15">Últ. 15 días</option>
                   {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
                 </select>
+                {!['todos', 'ultimos7', 'ultimos15'].includes(filtroMesEmpleado) && (
+                  <SelectorAnio value={filtroAnioPagoEmp} onChange={setFiltroAnioPagoEmp} className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-xs" />
+                )}
                 <select
                   value={filtroConceptoEmpleado}
                   onChange={(e) => setFiltroConceptoEmpleado(e.target.value)}
@@ -6197,6 +6263,9 @@ function App() {
                     <option key={index} value={index}>{mes}</option>
                   ))}
                 </select>
+                {filtroMesPago !== 'todos' && (
+                  <SelectorAnio value={filtroAnioPago} onChange={setFiltroAnioPago} className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm" />
+                )}
                 <select
                   value={filtroTipoPago}
                   onChange={(e) => setFiltroTipoPago(e.target.value)}
@@ -6230,7 +6299,7 @@ function App() {
                 <p className="text-lg font-bold text-blue-500 mono">
                   {formatCurrency(pagos
                     .filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado')
-                    .filter(p => filtroMesPago === 'todos' || new Date(p.fecha + 'T12:00:00').getMonth() === parseInt(filtroMesPago))
+                    .filter(p => filtroMesPago === 'todos' || coincideMesAnio(p.fecha, filtroMesPago, filtroAnioPago))
                     .filter(p => filtroMetodoPago === 'todos' || p.metodo === filtroMetodoPago)
                     .reduce((sum, p) => sum + p.monto, 0), false)}
                 </p>
@@ -6240,7 +6309,7 @@ function App() {
                 <p className="text-lg font-bold text-cyan-500 mono">
                   {formatCurrency(pagos
                     .filter(p => p.tipo === 'sueldo' && p.estado_pago === 'confirmado')
-                    .filter(p => filtroMesPago === 'todos' || new Date(p.fecha + 'T12:00:00').getMonth() === parseInt(filtroMesPago))
+                    .filter(p => filtroMesPago === 'todos' || coincideMesAnio(p.fecha, filtroMesPago, filtroAnioPago))
                     .filter(p => filtroMetodoPago === 'todos' || p.metodo === filtroMetodoPago)
                     .reduce((sum, p) => sum + p.monto, 0), false)}
                 </p>
@@ -6251,7 +6320,7 @@ function App() {
                   {formatCurrency(pagos
                     .filter(p => p.estado_pago === 'confirmado')
                     .filter(p => filtroTipoPago === 'todos' || p.tipo === filtroTipoPago)
-                    .filter(p => filtroMesPago === 'todos' || new Date(p.fecha + 'T12:00:00').getMonth() === parseInt(filtroMesPago))
+                    .filter(p => filtroMesPago === 'todos' || coincideMesAnio(p.fecha, filtroMesPago, filtroAnioPago))
                     .filter(p => filtroMetodoPago === 'todos' || p.metodo === filtroMetodoPago)
                     .reduce((sum, p) => sum + p.monto, 0), false)}
                 </p>
@@ -6273,14 +6342,14 @@ function App() {
                   <tbody>
                     {pagosYNC
                       .filter(p => filtroTipoPago === 'todos' || p.tipo === filtroTipoPago)
-                      .filter(p => filtroMesPago === 'todos' || new Date(p.fecha + 'T12:00:00').getMonth() === parseInt(filtroMesPago))
+                      .filter(p => filtroMesPago === 'todos' || coincideMesAnio(p.fecha, filtroMesPago, filtroAnioPago))
                       .filter(p => filtroMetodoPago === 'todos' || p.metodo === filtroMetodoPago)
                       .length === 0 ? (
                       <tr><td colSpan="5" className="px-3 py-8 text-center text-slate-400 text-xs">No hay pagos con los filtros seleccionados</td></tr>
                     ) : (
                       pagosYNC
                         .filter(p => filtroTipoPago === 'todos' || p.tipo === filtroTipoPago)
-                        .filter(p => filtroMesPago === 'todos' || new Date(p.fecha + 'T12:00:00').getMonth() === parseInt(filtroMesPago))
+                        .filter(p => filtroMesPago === 'todos' || coincideMesAnio(p.fecha, filtroMesPago, filtroAnioPago))
                         .filter(p => filtroMetodoPago === 'todos' || p.metodo === filtroMetodoPago)
                         .map(p => (
                           <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
@@ -6659,6 +6728,18 @@ function App() {
 
                   const totalGeneral = saldosPorProveedor.reduce((sum, p) => sum + p.saldo, 0);
 
+                  // Saldos a favor: cuenta COMPLETA del proveedor (todas sus facturas - pagos confirmados - todas sus NC).
+                  // La tabla de arriba solo mira facturas pendientes, así que un sobrepago nunca aparecía.
+                  const saldosAFavor = proveedores.map(prov => {
+                    const facturado = facturas.filter(f => f.proveedor_id === prov.id).reduce((sum, f) => sum + (parseFloat(f.monto) || 0), 0);
+                    const pagado = pagos
+                      .filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado' && parseInt(p.referencia_id) === prov.id)
+                      .reduce((sum, p) => sum + (parseFloat(p.monto) || 0), 0);
+                    const nc = notasCredito.filter(n => n.proveedor_id === prov.id).reduce((sum, n) => sum + (parseFloat(n.monto) || 0), 0);
+                    return { ...prov, aFavor: redondear2(pagado + nc - facturado) };
+                  }).filter(p => p.aFavor >= 0.01).sort((a, b) => b.aFavor - a.aFavor);
+                  const totalAFavor = saldosAFavor.reduce((sum, p) => sum + p.aFavor, 0);
+
                   return (
                     <>
                       {/* Resumen total */}
@@ -6711,6 +6792,29 @@ function App() {
                           )}
                         </table>
                       </div>
+
+                      {/* Saldos a favor (pagos de más) */}
+                      {saldosAFavor.length > 0 && (
+                        <div className="glass rounded-xl overflow-hidden">
+                          <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-baseline">
+                            <div>
+                              <p className="text-sm font-semibold text-slate-800">Saldos a favor</p>
+                              <p className="text-xs text-slate-400">Se les pagó de más: corresponde devolución o NC</p>
+                            </div>
+                            <p className="font-bold mono text-slate-800">{formatCurrency(totalAFavor)}</p>
+                          </div>
+                          <table className="w-full text-sm">
+                            <tbody>
+                              {saldosAFavor.map(p => (
+                                <tr key={p.id} className="border-b border-slate-100">
+                                  <td className="px-4 py-2 font-medium">{p.nombre}</td>
+                                  <td className="px-4 py-2 text-right mono">{formatCurrency(p.aFavor)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </>
                   );
                 })()}
@@ -6898,12 +7002,25 @@ function App() {
             {/* INFORME: Compras por Rubro */}
             {informeActivo === 'compras-rubro' && (() => {
               const facturasFiltradas = facturas.filter(f => (filtroAnioInforme === 'todos' || new Date(f.fecha + 'T12:00:00').getFullYear() === parseInt(filtroAnioInforme)) && (filtroMesInforme === 'todos' || new Date(f.fecha + 'T12:00:00').getMonth() === parseInt(filtroMesInforme)));
-              const comprasPorRubro = CATEGORIAS_PROVEEDOR.map(cat => {
+              let comprasPorRubro = CATEGORIAS_PROVEEDOR.map(cat => {
                 const proveedoresRubro = proveedores.filter(p => p.categoria === cat.value);
                 const facturasRubro = facturasFiltradas.filter(f => proveedoresRubro.some(p => p.id === f.proveedor_id));
                 const total = facturasRubro.reduce((sum, f) => sum + (parseFloat(f.monto) || 0), 0);
                 return { ...cat, facturas: facturasRubro.length, proveedores: proveedoresRubro.length, total };
-              }).filter(r => r.total > 0).sort((a, b) => b.total - a.total);
+              });
+              // Proveedores sin categoría o con una que ya no está en la lista: antes quedaban afuera sin aviso
+              // y el total no coincidía con "Compras por Proveedor"
+              const categoriasValidas = new Set(CATEGORIAS_PROVEEDOR.map(c => c.value));
+              const proveedoresSinRubro = proveedores.filter(p => !categoriasValidas.has(p.categoria));
+              const facturasSinRubro = facturasFiltradas.filter(f => proveedoresSinRubro.some(p => p.id === f.proveedor_id));
+              comprasPorRubro.push({
+                value: '__sin_categoria',
+                label: 'Sin categoría',
+                facturas: facturasSinRubro.length,
+                proveedores: proveedoresSinRubro.length,
+                total: facturasSinRubro.reduce((sum, f) => sum + (parseFloat(f.monto) || 0), 0)
+              });
+              comprasPorRubro = comprasPorRubro.filter(r => r.total > 0).sort((a, b) => b.total - a.total);
               const totalGeneral = comprasPorRubro.reduce((sum, r) => sum + r.total, 0);
 
               return (
@@ -7083,6 +7200,7 @@ function App() {
           clientes={clientes}
           facturasVenta={facturasVenta}
           cobros={cobros}
+          notasCreditoVenta={notasCreditoVenta}
         />
       )}
 
