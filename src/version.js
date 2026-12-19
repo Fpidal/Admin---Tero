@@ -16,6 +16,7 @@ export const CHANGELOG = [
     fecha: '19/12/26',
     cambios: [
       'Conciliación con Gajo solo desde noviembre 2026: lo anterior queda como estaba en Admin, sin diferencias ni facturas para revisar',
+      'Lo cargado antes de conectar los sistemas ya no se puede cambiar, anular ni importar desde Gajo: en esas facturas manda Admin, para no generar deudas o saldos a favor que no son reales',
     ],
   },
   {

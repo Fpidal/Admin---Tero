@@ -112,6 +112,7 @@ export default async function handler(req, res) {
         const gf = await leerGajo(ctx, body.gajo_id);
         if (!gf) return json(res, 404, { error: 'No está en Gajo (Tero)' });
         if (await vinculado(ctx, gf.id)) return json(res, 200, { yaEstaba: true });
+        if (gf.fecha < REVISAR_DESDE) return json(res, 400, { error: 'Es anterior a noviembre 2026: no se carga en Admin' });
         return json(res, 200, await importar(ctx, gf, { manual: true }));
       }
       case 'vincular': return json(res, 200, await vincular(ctx, body));
@@ -286,6 +287,13 @@ async function aplicarCambios(ctx, vinc, gf, campos) {
   return { actualizada: etiqueta(gf), campos: Object.keys(cambios).filter(c => c !== 'gajo_conciliada') };
 }
 
+// Lo cargado ANTES de conectar los sistemas manda Admin: nunca se cambia ni se anula desde Gajo
+// (si no, aparecen deudas o saldos a favor con proveedores que no son reales). Francisco, 19/12/26.
+// Solo se corrige con Gajo lo que entró a Admin desde Gajo.
+function vinoDeGajo(v, gf) {
+  return gf.created_at >= AUTO_DESDE || (v.fila.concepto || '').includes('Cargada en Gajo');
+}
+
 // ---------- Aviso automático desde Gajo ----------
 async function desdeGajo(ctx, body) {
   if (!esUuid(body.id)) return { ignorado: 'id inválido' };
@@ -301,6 +309,7 @@ async function desdeGajo(ctx, body) {
     if (!reciente) return { ignorado: 'sin vincular: queda para revisar en Admin' };
     return importar(ctx, gf);
   }
+  if (!vinoDeGajo(vinc, gf)) return { ignorado: 'cargada antes de conectar: manda Admin' };
   if (minutos(gf.updated_at) > VENTANA_AVISO_MIN) return { ignorado: 'aviso viejo' };
   const campos = (Array.isArray(body.campos) ? body.campos : []).filter(c => ['numero_factura', 'fecha', 'total', 'activo', 'proveedor_id'].includes(c));
   return aplicarCambios(ctx, vinc, gf, campos);
@@ -391,9 +400,11 @@ async function sincronizar(ctx) {
     if (!v) {
       if (gf.created_at < AUTO_DESDE) continue; // lo anterior se revisa a mano (pendientes)
       out = await importar(ctx, gf);
+    } else if (!vinoDeGajo(v, gf)) {
+      continue; // cargada antes de conectar: manda Admin, no se toca
     } else if (gf.activo === false) {
       out = await anular(ctx, v, gf);
-    } else if (gf.created_at >= AUTO_DESDE || (v.fila.concepto || '').includes('Cargada en Gajo')) {
+    } else {
       // Solo lo que vino de Gajo se corrige con los datos de Gajo. Lo cargado antes en los
       // dos sistemas queda como está en Admin (ya tiene pagos y puede diferir por centavos).
       out = await aplicarCambios(ctx, v, gf, ['numero_factura', 'fecha', 'total', 'proveedor_id']);
@@ -455,6 +466,7 @@ async function conciliar(ctx, body) {
   const { data: fila, error } = await admin.from(tabla).select('*').eq('id', body.admin_id).maybeSingle();
   if (error) throw error;
   if (!fila?.gajo_id) return { error: 'No está unida con Gajo' };
+  if (body.usar === 'gajo' && fila.fecha < REVISAR_DESDE) return { error: 'Es anterior a noviembre 2026: queda como está en Admin' };
   if (body.usar === 'admin') {
     const { error: e } = await admin.from(tabla).update({ gajo_conciliada: true }).eq('id', fila.id);
     if (e) throw e;
