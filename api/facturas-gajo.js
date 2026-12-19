@@ -78,7 +78,7 @@ const sumarDias = (fecha, dias) => {
 const esNC = (gf) => gf.tipo === 'nota_credito';
 const etiqueta = (gf) => `${gf.proveedores?.nombre?.trim() || '?'} ${gf.numero_factura} ($${r2(Math.abs(gf.total)).toLocaleString('es-AR')})`;
 
-const SELECT_GAJO = 'id, numero_factura, fecha, total, tipo, activo, factura_origen_id, notas, created_at, updated_at, proveedores(codigo, nombre)';
+const SELECT_GAJO = 'id, numero_factura, fecha, total, tipo, activo, factura_origen_id, notas, percepciones, created_at, updated_at, proveedores(codigo, nombre)';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'Método no permitido' });
@@ -148,6 +148,33 @@ async function proveedorAdmin({ admin }, codigo) {
   return data;
 }
 
+// ---------- Desglose (subtotal, IVA y percepciones) ----------
+// Gajo guarda el neto por ítem con su % de IVA y las percepciones aparte; Admin tiene
+// bruto + IVA, un segundo bruto + IVA y "otras retenciones". Solo se completa si el
+// desglose da exactamente el total de Gajo (±$1); si no, queda solo el total, como antes.
+const IVAS_ADMIN = [0, 10.5, 21];
+async function desgloseGajo({ gajo }, gf) {
+  const { data: items, error } = await gajo.from('factura_items').select('subtotal, iva_porcentaje, no_llego')
+    .eq('factura_id', gf.id).eq('restaurante_id', TERO_ID);
+  if (error || !items?.length) return null;
+  const porIva = {};
+  for (const it of items) {
+    if (it.no_llego) continue;
+    const iva = it.iva_porcentaje == null ? 21 : Number(it.iva_porcentaje);
+    porIva[iva] = (porIva[iva] || 0) + (Number(it.subtotal) || 0);
+  }
+  const tasas = Object.keys(porIva).map(Number).filter(t => r2(porIva[t]) !== 0).sort((a, b) => porIva[b] - porIva[a]);
+  if (!tasas.length || tasas.length > 2 || tasas.some(t => !IVAS_ADMIN.includes(t))) return null;
+  const percepciones = r2((Array.isArray(gf.percepciones) ? gf.percepciones : []).reduce((s, p) => s + (Number(p?.valor) || 0), 0));
+  const d = {
+    bruto: r2(porIva[tasas[0]]), iva_porcentaje: tasas[0],
+    bruto2: tasas[1] !== undefined ? r2(porIva[tasas[1]]) : 0, iva_porcentaje2: tasas[1] !== undefined ? tasas[1] : 10.5,
+    otras_retenciones: percepciones,
+  };
+  const total = d.bruto * (1 + d.iva_porcentaje / 100) + d.bruto2 * (1 + d.iva_porcentaje2 / 100) + d.otras_retenciones;
+  return Math.abs(total - Math.abs(Number(gf.total))) <= 1 ? d : null;
+}
+
 // ---------- Alta ----------
 async function importar(ctx, gf, { manual = false } = {}) {
   const { admin } = ctx;
@@ -176,6 +203,7 @@ async function importar(ctx, gf, { manual = false } = {}) {
       proveedor_id: prov.id, numero: normalizarNumero(gf.numero_factura), monto, fecha: gf.fecha,
       vencimiento: sumarDias(gf.fecha, prov.condicion_pago), estado: 'pendiente',
       concepto: 'Cargada en Gajo', gajo_id: gf.id, gajo_conciliada: true,
+      ...(await desgloseGajo(ctx, gf) || {}),
     }).select('id').single();
     if (e?.code === '23505') return yaCreada(ctx, gf);
     if (e) throw e;
@@ -271,6 +299,10 @@ async function aplicarCambios(ctx, vinc, gf, campos) {
         await marcarParaRevisar(ctx, tabla, fila, `en Gajo se pasó a ${prov.nombre}, pero tiene pagos`);
       } else cambios.proveedor_id = prov.id;
     }
+  }
+  if (tabla === 'facturas') {
+    const d = await desgloseGajo(ctx, gf);
+    if (d && Object.keys(d).some(k => r2(fila[k] ?? 0) !== r2(d[k]))) Object.assign(cambios, d);
   }
   if (!Object.keys(cambios).length) return { sinCambios: true };
 

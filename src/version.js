@@ -12,6 +12,14 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.11',
+    fecha: '19/12/26',
+    cambios: [
+      'Las facturas que llegan de Gajo traen el detalle: subtotal, IVA (hasta dos alícuotas) y percepciones en "Retenciones", además del total',
+      'Las que ya se importaron se completan solas al abrir Facturas o tocar "Traer de Gajo"',
+    ],
+  },
+  {
     version: 'V.10',
     fecha: '19/12/26',
     cambios: [
