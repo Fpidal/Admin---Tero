@@ -15,7 +15,7 @@ Dashboard de gestión financiera y administrativa para el restaurante Tero.
 - **Usuarios** - Solo super admin: invitación por mail, roles y secciones visibles
 - **Pago Empleados** - Registro de pagos de sueldos por mes
 - **Pagos** - Historial completo de pagos con filtros
-- **Informes** - Saldo por proveedor, anulaciones, modificaciones, compras por proveedor/rubro, pagos del mes (índice a la izquierda, informe a la derecha)
+- **Informes** - Resultado mensual (ventas de Gajo − gastos: variables/food cost, personal, fijos, impuestos, otros), saldo por proveedor, anulaciones, modificaciones, compras por proveedor/rubro, pagos del mes (índice a la izquierda, informe a la derecha)
 
 ## Usuarios y roles
 
@@ -29,6 +29,7 @@ El ingreso es con usuario y contraseña de Supabase Auth. Cada usuario tiene una
 
 - Alta: el super admin invita desde **Usuarios** → llega un mail → el usuario elige su contraseña.
 - Las invitaciones las hace la función `api/usuarios.js` (Vercel) con `SUPABASE_SERVICE_ROLE_KEY`, que **solo** vive en las variables de entorno de Vercel.
+- Las ventas del Resultado mensual las trae `api/ventas.js` desde el proyecto Supabase **Gajo** (tabla `ventas_diarias`, restaurante Tero), con `GAJO_SERVICE_ROLE_KEY` (solo en Vercel). Solo lee y devuelve totales por mes. Qué categoría de proveedor va en cada grupo de gasto se define en `GRUPOS_GASTO` (`src/Resultado.jsx`).
 - En la base: funciones `usuario_activo()`, `puede_editar()` y `es_superadmin()`; las políticas RLS de las 13 tablas usan esas funciones. `anon` no tiene acceso a nada (migración `20261218_02_cerrar_base_anon.sql`).
 
 ## Versiones
@@ -165,6 +166,7 @@ admin-tero/
 │   ├── Acceso.jsx     # Login, elegir contraseña, sin acceso, sección Usuarios
 │   ├── Detalles.jsx   # Paneles de detalle (factura, empleado)
 │   ├── Graficos.jsx   # Gráficos del Dashboard (pagos por semana)
+│   ├── Resultado.jsx  # Informe Resultado mensual (grupos de gasto + ventas de Gajo)
 │   ├── secciones.js   # Secciones y roles
 │   ├── version.js     # Changelog / Novedades
 │   ├── main.jsx       # Punto de entrada de React

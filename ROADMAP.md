@@ -9,7 +9,12 @@
 - Paneles de detalle en Facturas (pestaña Proveedor, pagar varias juntas) y Empleados (pactado vs pagado)
 - Pagos por semana en el Dashboard
 
+## ✅ V.4 (19/12/26)
+- Informe Resultado mensual: ventas de Gajo menos gastos por tipo (food cost, personal, fijos, impuestos, otros)
+- Categoría de proveedor "Gastos bancarios"
+
 ## Próximo
+- [ ] Cargar los gastos bancarios (un proveedor por banco, factura mensual)
 - [ ] Mismo panel de detalle en Proveedores y Clientes (Ingresos)
 - [ ] Búsqueda global (proveedor, factura, empleado desde cualquier pantalla)
 - [ ] Facturas: "Agrupar por proveedor"
