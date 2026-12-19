@@ -4,17 +4,36 @@ Dashboard de gestión financiera y administrativa para el restaurante Tero.
 
 ## Características
 
-- **Dashboard** - Vista general con métricas financieras, gráficos de gastos y próximos vencimientos
+- **Dashboard** - Dos columnas: indicadores clickeables (deuda, vencido, por cobrar), vencimientos, pagos por semana, últimos pagos, compras, sueldos y gastos por proveedor
 - **Ingresos** - Gestión de ventas con facturas, cobros, clientes y cuenta corriente
-- **Facturas** - CRUD completo con filtros por estado, proveedor, mes y año
+- **Facturas** - CRUD completo con filtros por estado (incluye "Con saldo"), proveedor, mes y año. Panel de detalle a la derecha con pestañas Factura / Proveedor / Pagos y pago de varias facturas juntas
 - **Proveedores** - Gestión con categorías, condiciones de pago, código autogenerado (PROV-0001)
 - **Pago Proveedores** - Registro de pagos con filtros (ayer, últimos 7 días, mes, año) y conciliación bancaria
 - **Órdenes de Pago** - Sistema de órdenes de pago para control de egresos
 - **Notas de Crédito** - Gestión de NC con asignación opcional a facturas
-- **Empleados** - CRUD con datos personales, puesto, sueldo y datos bancarios
+- **Empleados** - CRUD con datos personales, puesto, sueldo y datos bancarios. Ficha a la derecha con pactado contra pagado, gráfico de 6 meses y totales por concepto
+- **Usuarios** - Solo super admin: invitación por mail, roles y secciones visibles
 - **Pago Empleados** - Registro de pagos de sueldos por mes
 - **Pagos** - Historial completo de pagos con filtros
-- **Informes** - Saldo por proveedor, anulaciones, modificaciones, compras por proveedor/rubro, pagos del mes
+- **Informes** - Saldo por proveedor, anulaciones, modificaciones, compras por proveedor/rubro, pagos del mes (índice a la izquierda, informe a la derecha)
+
+## Usuarios y roles
+
+El ingreso es con usuario y contraseña de Supabase Auth. Cada usuario tiene una fila en `perfiles`:
+
+| Rol | Qué puede hacer |
+|-----|-----------------|
+| `superadmin` | Todo, más la sección **Usuarios** (invitar, cambiar rol, desactivar) |
+| `administrador` | Ve y carga todo |
+| `control` | Solo **ve** las secciones que le asigna el super admin. No ve botones de carga y la base le rechaza escrituras |
+
+- Alta: el super admin invita desde **Usuarios** → llega un mail → el usuario elige su contraseña.
+- Las invitaciones las hace la función `api/usuarios.js` (Vercel) con `SUPABASE_SERVICE_ROLE_KEY`, que **solo** vive en las variables de entorno de Vercel.
+- En la base: funciones `usuario_activo()`, `puede_editar()` y `es_superadmin()`; las políticas RLS de las 13 tablas usan esas funciones. `anon` no tiene acceso a nada (migración `20261218_02_cerrar_base_anon.sql`).
+
+## Versiones
+
+La versión se ve debajo del título (ej. `V.1 (18/12/26)`); al tocarla se abre **Novedades**. Sale de `src/version.js`: en cada push a producción se agrega una entrada nueva arriba de todo.
 
 ## Tecnologías
 
@@ -39,9 +58,11 @@ npm install
 VITE_SUPABASE_URL=tu_url_supabase
 VITE_SUPABASE_ANON_KEY=tu_anon_key
 
-# Iniciar servidor de desarrollo
+# Iniciar servidor de desarrollo (http://localhost:5180)
 npm run dev
 ```
+
+En localhost la app arranca en **modo prueba**: lee los datos reales pero no escribe nada. `?real=true` lo desactiva, `?demo=true` usa datos ficticios y `?demo=true&rol=control&secciones=facturas,informes` simula un usuario de control.
 
 ## Scripts
 
@@ -112,7 +133,9 @@ npm run dev
 
 ## Funcionalidades Destacadas
 
-- Autenticación con contraseña
+- Usuarios propios con roles (super admin, administrador, control)
+- Paneles de detalle en Facturas y Empleados
+- Pago de varias facturas del mismo proveedor en una orden
 - Códigos autogenerados para proveedores (PROV-0001) y clientes (CLI-0001)
 - Auto-cálculo de vencimiento según condición de pago del proveedor
 - Estado de factura de venta actualizado automáticamente al cobrar
@@ -127,7 +150,11 @@ npm run dev
 
 ## Deploy
 
-Push a `main` → Vercel hace deploy automático
+Push a `main` → Vercel hace deploy automático. **No hay staging**: se trabaja en una rama y se sube con el OK de Francisco.
+
+Antes de cada push: respaldo JSON de las 13 tablas en `~/Proyectos/Admin-Tero-respaldos/<fecha>-<motivo>/` y entrada nueva en `src/version.js`.
+
+Para volver a una versión anterior: en Vercel → Deployments → *Promote* del deploy anterior, o `git revert`. La última versión del diseño viejo quedó marcada con el tag `version-anterior-v0`.
 
 ## Estructura del Proyecto
 
@@ -135,9 +162,17 @@ Push a `main` → Vercel hace deploy automático
 admin-tero/
 ├── src/
 │   ├── App.jsx        # Componente principal con toda la lógica
+│   ├── Acceso.jsx     # Login, elegir contraseña, sin acceso, sección Usuarios
+│   ├── Detalles.jsx   # Paneles de detalle (factura, empleado)
+│   ├── Graficos.jsx   # Gráficos del Dashboard (pagos por semana)
+│   ├── secciones.js   # Secciones y roles
+│   ├── version.js     # Changelog / Novedades
 │   ├── main.jsx       # Punto de entrada de React
-│   ├── supabase.js    # Configuración de Supabase
+│   ├── supabase.js    # Cliente de Supabase (bloquea escrituras en modo prueba/demo/control)
 │   └── index.css      # Estilos globales y Tailwind
+├── api/
+│   └── usuarios.js    # Función de Vercel: invitar y administrar usuarios
+├── supabase/migrations/
 ├── public/
 ├── package.json
 ├── vite.config.js
