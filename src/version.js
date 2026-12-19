@@ -16,6 +16,7 @@ export const CHANGELOG = [
     fecha: '18/12/26',
     cambios: [
       'Dashboard: "Por cobrar" coincide con el saldo de Cta. Corriente. Los cobros sin factura asignada y lo cobrado de más se descuentan de las facturas más viejas del cliente',
+      'Dashboard: debajo de "Por cobrar" se ve cuánto entró a cuenta sin factura asignada (pendiente de conciliar)',
     ],
   },
   {

@@ -3896,6 +3896,8 @@ function App() {
       if (saldo < 0) cli(f.cliente_id).credito += -saldo; // cobrada de más: queda a favor del cliente
       else if (saldo > 0) cli(f.cliente_id).facturas.push({ saldo, vencimiento: f.vencimiento || '' });
     });
+    // Cobros que entraron sin decir a qué factura corresponden (a cuenta, pendientes de conciliar)
+    const sinImputar = cobros.filter(c => !c.factura_venta_id).reduce((s, c) => s + (parseFloat(c.monto) || 0), 0);
     let total = 0, cantidad = 0, vencido = 0;
     Object.values(porCliente).forEach(({ facturas: fs, credito }) => {
       let resto = credito;
@@ -3908,7 +3910,7 @@ function App() {
         if (x.vencimiento && x.vencimiento < hoy) vencido += queda;
       });
     });
-    return { total: redondear2(total), cantidad, vencido: redondear2(vencido) };
+    return { total: redondear2(total), cantidad, vencido: redondear2(vencido), sinImputar: redondear2(sinImputar) };
   }, [facturasVenta, cobros, notasCreditoVenta]);
 
   // Paleta sobria del diseño D: oxford, petróleo, bordó, mandarina, ciruela, gris
@@ -4323,6 +4325,11 @@ function App() {
                     <p className="text-xs text-slate-500 mt-1">
                       {porCobrar.cantidad} facturas{porCobrar.vencido > 0 && <> · <span className="text-red-500">{formatCurrency(porCobrar.vencido, false)} vencido</span></>}
                     </p>
+                    {porCobrar.sinImputar > 0.005 && (
+                      <p className="text-xs text-slate-500" title="Cobros que entraron sin factura asignada: ya están descontados del saldo, falta saber a qué factura corresponden">
+                        {formatCurrency(porCobrar.sinImputar, false)} a cuenta, sin imputar
+                      </p>
+                    )}
                   </div>
                   <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center">
                     <TrendingUp className="w-5 h-5" />
