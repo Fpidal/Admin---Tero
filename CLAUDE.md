@@ -301,7 +301,7 @@ export const CHANGELOG = [
 - Fechas: usar `hoyISO()` / `fechaISO(d)`; nunca `toISOString().split('T')[0]` (da la fecha UTC: después de las 21 hs, el día siguiente). Las fechas `YYYY-MM-DD` se leen con `new Date(f + 'T12:00:00')`.
 - Montos en inputs: si el estado guarda el valor de `parseInputMonto` ("1234.5"), mostrarlo con `formatMontoGuardado`, no con `formatInputMonto`.
 - Saldo de una factura de proveedor: `calcularSaldoFactura` (descuenta confirmados, pagos en orden pendiente y NC, redondeado a centavos).
-- Probar la app local con `?demo=true`: la app local apunta a la base REAL, y el modo demo es el único que no escribe.
+- La app local corre en `http://localhost:5180` (el 5173 es de Eventos) y arranca siempre en **modo prueba**: datos reales, sin escrituras. `?real=true` lo desactiva; `?demo=true` usa datos ficticios.
 
 ## Deploy
 
