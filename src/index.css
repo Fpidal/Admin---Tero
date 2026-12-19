@@ -277,3 +277,36 @@ html, body {
 
 /* Cifras grandes: un poco más de peso y en tinta los totales neutros */
 .stat-card .mono { font-weight: 600; }
+
+/* ===== Diseño D: Dashboard e Informes a dos columnas ===== */
+/* Franja de indicadores: un solo bloque con divisiones verticales, como cotizaciones */
+.franja-indicadores {
+  border-top: 1px solid var(--linea);
+  border-bottom: 1px solid var(--linea);
+}
+.franja-indicadores > .stat-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.franja-indicadores > .stat-card + .stat-card { border-left: 1px solid var(--linea); }
+@media (max-width: 639px) {
+  .franja-indicadores > .stat-card + .stat-card { border-left: 0; border-top: 1px solid var(--linea); }
+}
+
+/* En las columnas, cada panel es una "nota": sin caja, con filete de tinta arriba */
+.columna-diario > .glass,
+.columna-diario > div > .glass {
+  background: transparent;
+  border: 0 !important;
+  border-top: 1px solid var(--tinta) !important;
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.columna-diario h3 {
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.columna-diario h3 svg { display: none; }

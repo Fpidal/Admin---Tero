@@ -38,6 +38,8 @@ export const CHANGELOG = [
       'Usuarios: el super admin invita por mail y elige el rol. Administrador ve y carga todo; Control ve solo las secciones elegidas y no puede modificar nada',
       'Arriba a la derecha se ve quién está conectado y con qué rol',
       'Nuevo diseño: fondo papel, títulos con serifa y cifras en columnas parejas. Bordó para lo vencido, petróleo para lo pagado',
+      'Dashboard a dos columnas: a la izquierda vencimientos y últimos pagos, a la derecha compras, sueldos, eventos y gastos por proveedor',
+      'Informes a dos columnas: a la izquierda el período y la lista de informes, a la derecha el informe elegido',
     ],
   },
 ];

@@ -3820,7 +3820,8 @@ function App() {
       .sort((a, b) => b.value - a.value);
   }, [facturas, proveedores, filtroCategoriaGrafico]);
 
-  const COLORS = ['#8b5cf6', '#06b6d4', '#f59e0b', '#ef4444', '#22c55e', '#ec4899'];
+  // Paleta sobria del diseño D: oxford, petróleo, bordó, mandarina, ciruela, gris
+  const COLORS = ['#0f5499', '#0d7680', '#990f3d', '#b86b1c', '#6b4373', '#9c8e83'];
 
   // Calcular pagos por empleado (filtrado por mes) - usa referencia_id directamente
   const pagosPorEmpleado = useMemo(() => {
@@ -4167,7 +4168,7 @@ function App() {
         {tabVisible === 'dashboard' && (
           <div className="space-y-6">
             {/* Stats Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div className="franja-indicadores grid grid-cols-1 sm:grid-cols-3">
               <div className="stat-card glass rounded-2xl p-4 sm:p-5 glow">
                 <div className="flex items-start justify-between">
                   <div>
@@ -4208,348 +4209,354 @@ function App() {
               </div>
             </div>
 
-            {/* Compras del Mes */}
-            <div className="glass rounded-2xl p-4 glow">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                <h3 className="text-lg font-semibold flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-blue-500" />
-                  Compras del Mes
-                </h3>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={filtroMesComprasDash}
-                    onChange={(e) => setFiltroMesComprasDash(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
-                  >
-                    {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
-                  </select>
-                  <select
-                    value={filtroAnioComprasDash}
-                    onChange={(e) => setFiltroAnioComprasDash(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
-                  >
-                    {[...new Set(facturas.map(f => new Date(f.fecha + 'T12:00:00').getFullYear()))].sort((a, b) => b - a).map(a => (
-                      <option key={a} value={a}>{a}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              {(() => {
-                const totalCompras = comprasDelMes.reduce((sum, f) => sum + f.monto, 0);
-                // Pagos a proveedores hechos en el mismo mes/año seleccionado
-                const pagosDelMes = pagos.filter(p => {
-                  if (p.estado_pago !== 'confirmado' || p.tipo !== 'factura') return false;
-                  const fechaPago = new Date(p.fecha + 'T12:00:00');
-                  return fechaPago.getMonth() === parseInt(filtroMesComprasDash) &&
-                         fechaPago.getFullYear() === parseInt(filtroAnioComprasDash);
-                });
-                const totalPagadoMes = pagosDelMes.reduce((sum, p) => sum + p.monto, 0);
-                // Saldo pendiente actual de las facturas de ese mes
-                const saldoPendienteCompras = comprasDelMes.reduce((sum, f) => {
-                  const pagado = pagosPorFactura[f.id] || 0;
-                  const nc = ncPorFactura[f.id] || 0;
-                  const saldo = f.monto - pagado - nc;
-                  return sum + (saldo > 0 ? saldo : 0);
-                }, 0);
-                return (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-                    <div className="bg-blue-50 rounded-xl p-3">
-                      <p className="text-xs text-slate-500">Compras del Mes</p>
-                      <p className="text-lg font-bold text-blue-600 mono">{formatCurrency(totalCompras, false)}</p>
-                      <p className="text-xs text-slate-400">{comprasDelMes.length} facturas</p>
+            {/* Dos columnas tipo diario: a la izquierda lo urgente (vencimientos, pagos), a la derecha el mes */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-0">
+              <div className="columna-diario lg:col-span-7 space-y-6 lg:pr-6">
+                {/* Alertas de Vencimientos */}
+                <div className="space-y-6">
+                  {/* Facturas Vencidas */}
+                  <div className="glass rounded-2xl p-4 glow border-l-4 border-red-400">
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-sm font-semibold flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 text-red-400" />
+                        Facturas Vencidas
+                        {facturasVencidasDash.length > 0 && (
+                          <span className="px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full text-[10px] font-medium">
+                            {facturasVencidasDash.length}
+                          </span>
+                        )}
+                      </h3>
+                      {facturasVencidasDash.length > 0 && (
+                        <p className="text-sm font-bold text-red-600 mono">
+                          {formatCurrency(facturasVencidasDash.reduce((sum, f) => sum + f.saldo, 0))}
+                        </p>
+                      )}
                     </div>
-                    <div className="bg-emerald-50 rounded-xl p-3">
-                      <p className="text-xs text-slate-500">Pago Proveedores</p>
-                      <p className="text-lg font-bold text-emerald-600 mono">{formatCurrency(totalPagadoMes, false)}</p>
-                      <p className="text-xs text-slate-400">{pagosDelMes.length} pagos</p>
-                    </div>
-                    <div className="bg-amber-50 rounded-xl p-3">
-                      <p className="text-xs text-slate-500">Saldo Pendiente</p>
-                      <p className="text-lg font-bold text-amber-600 mono">{formatCurrency(saldoPendienteCompras, false)}</p>
-                      <p className="text-xs text-slate-400">de compras del mes</p>
-                    </div>
-                    <div className="bg-purple-50 rounded-xl p-3">
-                      <p className="text-xs text-slate-500">Proveedores</p>
-                      <p className="text-lg font-bold text-purple-600">{new Set(comprasDelMes.map(f => f.proveedor_id)).size}</p>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Sueldos y Eventos en grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Sueldos del Mes */}
-              <div className="glass rounded-2xl p-4 glow">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                  <h3 className="text-lg font-semibold flex items-center gap-2">
-                    <Users className="w-5 h-5 text-emerald-500" />
-                    Sueldos del Mes
-                  </h3>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={filtroMesSueldosDash}
-                      onChange={(e) => setFiltroMesSueldosDash(e.target.value)}
-                      className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-emerald-500/50 text-xs"
-                    >
-                      {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
-                    </select>
-                    <select
-                      value={filtroAnioSueldosDash}
-                      onChange={(e) => setFiltroAnioSueldosDash(e.target.value)}
-                      className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-emerald-500/50 text-xs"
-                    >
-                      {aniosHastaHoy().map(a => (
-                        <option key={a} value={a}>{a}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                {(() => {
-                  const sueldosDelMes = pagos.filter(p => {
-                    if (p.tipo !== 'sueldo' || p.estado_pago !== 'confirmado') return false;
-                    const fechaPago = new Date(p.fecha + 'T12:00:00');
-                    return fechaPago.getMonth() === parseInt(filtroMesSueldosDash) &&
-                           fechaPago.getFullYear() === parseInt(filtroAnioSueldosDash);
-                  });
-                  const totalSueldos = sueldosDelMes.reduce((sum, p) => sum + (parseFloat(p.monto) || 0), 0);
-                  const empleadosPagados = new Set(sueldosDelMes.map(p => p.referencia_id)).size;
-                  return (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-emerald-50 rounded-xl p-3">
-                        <p className="text-xs text-slate-500">Total Pagado</p>
-                        <p className="text-lg font-bold text-emerald-600 mono">{formatCurrency(totalSueldos, false)}</p>
-                        <p className="text-xs text-slate-400">{sueldosDelMes.length} pagos</p>
+                    {facturasVencidasDash.length === 0 ? (
+                      <p className="text-slate-400 text-xs">No hay facturas vencidas</p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                        {facturasVencidasDash.map(f => {
+                          const dias = getDiasVencimiento(f.vencimiento);
+                          return (
+                            <div key={f.id} className="flex items-center justify-between p-2 bg-red-50 rounded-lg">
+                              <div>
+                                <p className="font-medium text-xs">{f.proveedor}</p>
+                                <p className="text-[10px] text-slate-400">{f.numero}</p>
+                              </div>
+                              <div className="text-right">
+                                <p className="font-semibold mono text-xs text-red-600">{formatCurrency(f.saldo)}</p>
+                                <p className={`text-[10px] ${dias.clase}`}>{dias.texto}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                      <div className="bg-blue-50 rounded-xl p-3">
-                        <p className="text-xs text-slate-500">Empleados</p>
-                        <p className="text-lg font-bold text-blue-600">{empleadosPagados}</p>
-                        <p className="text-xs text-slate-400">con pagos</p>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              {/* Eventos del Mes */}
-              <div className="glass rounded-2xl p-4 glow">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                  <h3 className="text-lg font-semibold flex items-center gap-2">
-                    <Calendar className="w-5 h-5 text-purple-500" />
-                    Eventos del Mes
-                  </h3>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={filtroMesEventosDash}
-                      onChange={(e) => setFiltroMesEventosDash(e.target.value)}
-                      className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-purple-500/50 text-xs"
-                    >
-                      {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
-                    </select>
-                    <select
-                      value={filtroAnioEventosDash}
-                      onChange={(e) => setFiltroAnioEventosDash(e.target.value)}
-                      className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-purple-500/50 text-xs"
-                    >
-                      {aniosHastaHoy().map(a => (
-                        <option key={a} value={a}>{a}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                {(() => {
-                  const eventosDelMes = pagos.filter(p => {
-                    if (p.tipo !== 'sueldo' || p.estado_pago !== 'confirmado') return false;
-                    if (!p.descripcion || !p.descripcion.startsWith('Evento Completo')) return false;
-                    const fechaPago = new Date(p.fecha + 'T12:00:00');
-                    return fechaPago.getMonth() === parseInt(filtroMesEventosDash) &&
-                           fechaPago.getFullYear() === parseInt(filtroAnioEventosDash);
-                  });
-                  const totalEventos = eventosDelMes.reduce((sum, p) => sum + (parseFloat(p.monto) || 0), 0);
-                  const cantidadEmpleados = new Set(eventosDelMes.map(p => p.referencia_id)).size;
-                  return (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-purple-50 rounded-xl p-3">
-                        <p className="text-xs text-slate-500">Total Pagado</p>
-                        <p className="text-lg font-bold text-purple-600 mono">{formatCurrency(totalEventos, false)}</p>
-                      </div>
-                      <div className="bg-indigo-50 rounded-xl p-3">
-                        <p className="text-xs text-slate-500">Empleados</p>
-                        <p className="text-lg font-bold text-indigo-600">{cantidadEmpleados}</p>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-
-            {/* Alertas de Vencimientos */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Facturas Vencidas */}
-              <div className="glass rounded-2xl p-4 glow border-l-4 border-red-400">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-red-400" />
-                    Facturas Vencidas
-                    {facturasVencidasDash.length > 0 && (
-                      <span className="px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full text-[10px] font-medium">
-                        {facturasVencidasDash.length}
-                      </span>
                     )}
-                  </h3>
-                  {facturasVencidasDash.length > 0 && (
-                    <p className="text-sm font-bold text-red-600 mono">
-                      {formatCurrency(facturasVencidasDash.reduce((sum, f) => sum + f.saldo, 0))}
-                    </p>
-                  )}
-                </div>
-                {facturasVencidasDash.length === 0 ? (
-                  <p className="text-slate-400 text-xs">No hay facturas vencidas</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-52 overflow-y-auto">
-                    {facturasVencidasDash.map(f => {
-                      const dias = getDiasVencimiento(f.vencimiento);
-                      return (
-                        <div key={f.id} className="flex items-center justify-between p-2 bg-red-50 rounded-lg">
-                          <div>
-                            <p className="font-medium text-xs">{f.proveedor}</p>
-                            <p className="text-[10px] text-slate-400">{f.numero}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-semibold mono text-xs text-red-600">{formatCurrency(f.saldo)}</p>
-                            <p className={`text-[10px] ${dias.clase}`}>{dias.texto}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
                   </div>
-                )}
-              </div>
 
-              {/* Próximos vencimientos (7 días) */}
-              <div className="glass rounded-2xl p-4 glow border-l-4 border-amber-400">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-amber-400" />
-                    Vencen en 7 días
-                    {facturasProximas.length > 0 && (
-                      <span className="px-1.5 py-0.5 bg-amber-100 text-amber-600 rounded-full text-[10px] font-medium">
-                        {facturasProximas.length}
-                      </span>
+                  {/* Próximos vencimientos (7 días) */}
+                  <div className="glass rounded-2xl p-4 glow border-l-4 border-amber-400">
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-sm font-semibold flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-amber-400" />
+                        Vencen en 7 días
+                        {facturasProximas.length > 0 && (
+                          <span className="px-1.5 py-0.5 bg-amber-100 text-amber-600 rounded-full text-[10px] font-medium">
+                            {facturasProximas.length}
+                          </span>
+                        )}
+                      </h3>
+                      {facturasProximas.length > 0 && (
+                        <p className="text-sm font-bold text-amber-600 mono">
+                          {formatCurrency(facturasProximas.reduce((sum, f) => sum + f.saldo, 0))}
+                        </p>
+                      )}
+                    </div>
+                    {facturasProximas.length === 0 ? (
+                      <p className="text-slate-400 text-xs">No hay facturas por vencer en los próximos 7 días</p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                        {facturasProximas.map(f => {
+                          const dias = getDiasVencimiento(f.vencimiento);
+                          return (
+                            <div key={f.id} className="flex items-center justify-between p-2 bg-amber-50 rounded-lg">
+                              <div>
+                                <p className="font-medium text-xs">{f.proveedor}</p>
+                                <p className="text-[10px] text-slate-400">{f.numero}</p>
+                              </div>
+                              <div className="text-right">
+                                <p className="font-semibold mono text-xs">{formatCurrency(f.saldo)}</p>
+                                <p className={`text-[10px] ${dias.clase}`}>{dias.texto}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
-                  </h3>
-                  {facturasProximas.length > 0 && (
-                    <p className="text-sm font-bold text-amber-600 mono">
-                      {formatCurrency(facturasProximas.reduce((sum, f) => sum + f.saldo, 0))}
-                    </p>
-                  )}
-                </div>
-                {facturasProximas.length === 0 ? (
-                  <p className="text-slate-400 text-xs">No hay facturas por vencer en los próximos 7 días</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-52 overflow-y-auto">
-                    {facturasProximas.map(f => {
-                      const dias = getDiasVencimiento(f.vencimiento);
-                      return (
-                        <div key={f.id} className="flex items-center justify-between p-2 bg-amber-50 rounded-lg">
-                          <div>
-                            <p className="font-medium text-xs">{f.proveedor}</p>
-                            <p className="text-[10px] text-slate-400">{f.numero}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-semibold mono text-xs">{formatCurrency(f.saldo)}</p>
-                            <p className={`text-[10px] ${dias.clase}`}>{dias.texto}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
                   </div>
-                )}
-              </div>
-            </div>
+                </div>
 
-            {/* Gráfico por proveedor */}
-            <div className="glass rounded-2xl p-5 glow">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                <h3 className="text-lg font-semibold flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-blue-500" />
-                  Gastos por Proveedor
-                </h3>
-                <select
-                  value={filtroCategoriaGrafico}
-                  onChange={(e) => setFiltroCategoriaGrafico(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
-                >
-                  <option value="todos">Todas las categorías</option>
-                  {CATEGORIAS_PROVEEDOR.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-                </select>
-              </div>
-              {datosPorCategoria.length > 0 ? (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <ResponsiveContainer width="100%" height={200}>
-                    <PieChart>
-                      <Pie
-                        data={datosPorCategoria.slice(0, 6)}
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={70}
-                        dataKey="value"
-                        label={({ name, percent }) => `${(percent * 100).toFixed(0)}%`}
-                        labelLine={false}
-                      >
-                        {datosPorCategoria.slice(0, 6).map((entry, index) => (
-                          <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                {/* Últimos pagos */}
+                <div className="glass rounded-2xl p-5 glow">
+                  <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                    <CreditCard className="w-5 h-5 text-emerald-400" />
+                    Últimos Pagos
+                  </h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="text-left text-slate-400 text-sm border-b border-slate-200">
+                          <th className="pb-3 font-medium">Fecha</th>
+                          <th className="pb-3 font-medium">Descripción</th>
+                          <th className="pb-3 font-medium">Método</th>
+                          <th className="pb-3 font-medium text-right">Monto</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagos.filter(p => p.estado_pago === 'confirmado').slice(0, 5).map(p => (
+                          <tr key={p.id} className="border-b border-slate-100">
+                            <td className="py-3 text-sm">{formatDate(p.fecha)}</td>
+                            <td className="py-3 text-sm">{p.descripcion}</td>
+                            <td className="py-3 text-sm text-slate-400">{p.metodo}</td>
+                            <td className="py-3 text-sm text-right font-semibold mono text-emerald-400">
+                              {formatCurrency(p.monto)}
+                            </td>
+                          </tr>
                         ))}
-                      </Pie>
-                      <Tooltip formatter={(value) => formatCurrency(value)} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="space-y-2 max-h-48 overflow-y-auto">
-                    {datosPorCategoria.map((item, index) => (
-                      <div key={item.name} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
-                          <span className="text-sm font-medium truncate max-w-32">{item.name}</span>
-                        </div>
-                        <span className="text-sm font-semibold mono">{formatCurrency(item.value)}</span>
-                      </div>
-                    ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
-              ) : (
-                <p className="text-slate-400 text-sm text-center py-8">No hay datos para mostrar</p>
-              )}
-            </div>
+              </div>
+              <div className="columna-diario lg:col-span-5 space-y-6 lg:pl-6 lg:border-l border-slate-200">
+                {/* Compras del Mes */}
+                <div className="glass rounded-2xl p-4 glow">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <h3 className="text-lg font-semibold flex items-center gap-2">
+                      <FileText className="w-5 h-5 text-blue-500" />
+                      Compras del Mes
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={filtroMesComprasDash}
+                        onChange={(e) => setFiltroMesComprasDash(e.target.value)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
+                      >
+                        {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
+                      </select>
+                      <select
+                        value={filtroAnioComprasDash}
+                        onChange={(e) => setFiltroAnioComprasDash(e.target.value)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
+                      >
+                        {[...new Set(facturas.map(f => new Date(f.fecha + 'T12:00:00').getFullYear()))].sort((a, b) => b - a).map(a => (
+                          <option key={a} value={a}>{a}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {(() => {
+                    const totalCompras = comprasDelMes.reduce((sum, f) => sum + f.monto, 0);
+                    // Pagos a proveedores hechos en el mismo mes/año seleccionado
+                    const pagosDelMes = pagos.filter(p => {
+                      if (p.estado_pago !== 'confirmado' || p.tipo !== 'factura') return false;
+                      const fechaPago = new Date(p.fecha + 'T12:00:00');
+                      return fechaPago.getMonth() === parseInt(filtroMesComprasDash) &&
+                             fechaPago.getFullYear() === parseInt(filtroAnioComprasDash);
+                    });
+                    const totalPagadoMes = pagosDelMes.reduce((sum, p) => sum + p.monto, 0);
+                    // Saldo pendiente actual de las facturas de ese mes
+                    const saldoPendienteCompras = comprasDelMes.reduce((sum, f) => {
+                      const pagado = pagosPorFactura[f.id] || 0;
+                      const nc = ncPorFactura[f.id] || 0;
+                      const saldo = f.monto - pagado - nc;
+                      return sum + (saldo > 0 ? saldo : 0);
+                    }, 0);
+                    return (
+                      <div className="grid grid-cols-2 gap-3 mb-4">
+                        <div className="bg-blue-50 rounded-xl p-3">
+                          <p className="text-xs text-slate-500">Compras del Mes</p>
+                          <p className="text-lg font-bold text-blue-600 mono">{formatCurrency(totalCompras, false)}</p>
+                          <p className="text-xs text-slate-400">{comprasDelMes.length} facturas</p>
+                        </div>
+                        <div className="bg-emerald-50 rounded-xl p-3">
+                          <p className="text-xs text-slate-500">Pago Proveedores</p>
+                          <p className="text-lg font-bold text-emerald-600 mono">{formatCurrency(totalPagadoMes, false)}</p>
+                          <p className="text-xs text-slate-400">{pagosDelMes.length} pagos</p>
+                        </div>
+                        <div className="bg-amber-50 rounded-xl p-3">
+                          <p className="text-xs text-slate-500">Saldo Pendiente</p>
+                          <p className="text-lg font-bold text-amber-600 mono">{formatCurrency(saldoPendienteCompras, false)}</p>
+                          <p className="text-xs text-slate-400">de compras del mes</p>
+                        </div>
+                        <div className="bg-purple-50 rounded-xl p-3">
+                          <p className="text-xs text-slate-500">Proveedores</p>
+                          <p className="text-lg font-bold text-purple-600">{new Set(comprasDelMes.map(f => f.proveedor_id)).size}</p>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
 
-            {/* Últimos pagos */}
-            <div className="glass rounded-2xl p-5 glow">
-              <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-emerald-400" />
-                Últimos Pagos
-              </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="text-left text-slate-400 text-sm border-b border-slate-200">
-                      <th className="pb-3 font-medium">Fecha</th>
-                      <th className="pb-3 font-medium">Descripción</th>
-                      <th className="pb-3 font-medium">Método</th>
-                      <th className="pb-3 font-medium text-right">Monto</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pagos.filter(p => p.estado_pago === 'confirmado').slice(0, 5).map(p => (
-                      <tr key={p.id} className="border-b border-slate-100">
-                        <td className="py-3 text-sm">{formatDate(p.fecha)}</td>
-                        <td className="py-3 text-sm">{p.descripcion}</td>
-                        <td className="py-3 text-sm text-slate-400">{p.metodo}</td>
-                        <td className="py-3 text-sm text-right font-semibold mono text-emerald-400">
-                          {formatCurrency(p.monto)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {/* Sueldos y Eventos en grid */}
+                <div className="space-y-6">
+                  {/* Sueldos del Mes */}
+                  <div className="glass rounded-2xl p-4 glow">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                      <h3 className="text-lg font-semibold flex items-center gap-2">
+                        <Users className="w-5 h-5 text-emerald-500" />
+                        Sueldos del Mes
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={filtroMesSueldosDash}
+                          onChange={(e) => setFiltroMesSueldosDash(e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-emerald-500/50 text-xs"
+                        >
+                          {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
+                        </select>
+                        <select
+                          value={filtroAnioSueldosDash}
+                          onChange={(e) => setFiltroAnioSueldosDash(e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-emerald-500/50 text-xs"
+                        >
+                          {aniosHastaHoy().map(a => (
+                            <option key={a} value={a}>{a}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {(() => {
+                      const sueldosDelMes = pagos.filter(p => {
+                        if (p.tipo !== 'sueldo' || p.estado_pago !== 'confirmado') return false;
+                        const fechaPago = new Date(p.fecha + 'T12:00:00');
+                        return fechaPago.getMonth() === parseInt(filtroMesSueldosDash) &&
+                               fechaPago.getFullYear() === parseInt(filtroAnioSueldosDash);
+                      });
+                      const totalSueldos = sueldosDelMes.reduce((sum, p) => sum + (parseFloat(p.monto) || 0), 0);
+                      const empleadosPagados = new Set(sueldosDelMes.map(p => p.referencia_id)).size;
+                      return (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="bg-emerald-50 rounded-xl p-3">
+                            <p className="text-xs text-slate-500">Total Pagado</p>
+                            <p className="text-lg font-bold text-emerald-600 mono">{formatCurrency(totalSueldos, false)}</p>
+                            <p className="text-xs text-slate-400">{sueldosDelMes.length} pagos</p>
+                          </div>
+                          <div className="bg-blue-50 rounded-xl p-3">
+                            <p className="text-xs text-slate-500">Empleados</p>
+                            <p className="text-lg font-bold text-blue-600">{empleadosPagados}</p>
+                            <p className="text-xs text-slate-400">con pagos</p>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Eventos del Mes */}
+                  <div className="glass rounded-2xl p-4 glow">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                      <h3 className="text-lg font-semibold flex items-center gap-2">
+                        <Calendar className="w-5 h-5 text-purple-500" />
+                        Eventos del Mes
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={filtroMesEventosDash}
+                          onChange={(e) => setFiltroMesEventosDash(e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-purple-500/50 text-xs"
+                        >
+                          {MESES.map((m, i) => <option key={i} value={i}>{m}</option>)}
+                        </select>
+                        <select
+                          value={filtroAnioEventosDash}
+                          onChange={(e) => setFiltroAnioEventosDash(e.target.value)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-purple-500/50 text-xs"
+                        >
+                          {aniosHastaHoy().map(a => (
+                            <option key={a} value={a}>{a}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {(() => {
+                      const eventosDelMes = pagos.filter(p => {
+                        if (p.tipo !== 'sueldo' || p.estado_pago !== 'confirmado') return false;
+                        if (!p.descripcion || !p.descripcion.startsWith('Evento Completo')) return false;
+                        const fechaPago = new Date(p.fecha + 'T12:00:00');
+                        return fechaPago.getMonth() === parseInt(filtroMesEventosDash) &&
+                               fechaPago.getFullYear() === parseInt(filtroAnioEventosDash);
+                      });
+                      const totalEventos = eventosDelMes.reduce((sum, p) => sum + (parseFloat(p.monto) || 0), 0);
+                      const cantidadEmpleados = new Set(eventosDelMes.map(p => p.referencia_id)).size;
+                      return (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="bg-purple-50 rounded-xl p-3">
+                            <p className="text-xs text-slate-500">Total Pagado</p>
+                            <p className="text-lg font-bold text-purple-600 mono">{formatCurrency(totalEventos, false)}</p>
+                          </div>
+                          <div className="bg-indigo-50 rounded-xl p-3">
+                            <p className="text-xs text-slate-500">Empleados</p>
+                            <p className="text-lg font-bold text-indigo-600">{cantidadEmpleados}</p>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {/* Gráfico por proveedor */}
+                <div className="glass rounded-2xl p-5 glow">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <h3 className="text-lg font-semibold flex items-center gap-2">
+                      <Building2 className="w-5 h-5 text-blue-500" />
+                      Gastos por Proveedor
+                    </h3>
+                    <select
+                      value={filtroCategoriaGrafico}
+                      onChange={(e) => setFiltroCategoriaGrafico(e.target.value)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
+                    >
+                      <option value="todos">Todas las categorías</option>
+                      {CATEGORIAS_PROVEEDOR.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    </select>
+                  </div>
+                  {datosPorCategoria.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-4">
+                      <ResponsiveContainer width="100%" height={200}>
+                        <PieChart>
+                          <Pie
+                            data={datosPorCategoria.slice(0, 6)}
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={70}
+                            dataKey="value"
+                            label={({ name, percent }) => `${(percent * 100).toFixed(0)}%`}
+                            labelLine={false}
+                          >
+                            {datosPorCategoria.slice(0, 6).map((entry, index) => (
+                              <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip formatter={(value) => formatCurrency(value)} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="space-y-2 max-h-48 overflow-y-auto">
+                        {datosPorCategoria.map((item, index) => (
+                          <div key={item.name} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg">
+                            <div className="flex items-center gap-2">
+                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }}></div>
+                              <span className="text-sm font-medium truncate max-w-32">{item.name}</span>
+                            </div>
+                            <span className="text-sm font-semibold mono">{formatCurrency(item.value)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-slate-400 text-sm text-center py-8">No hay datos para mostrar</p>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -6687,59 +6694,64 @@ function App() {
 
         {/* INFORMES */}
         {tabVisible === 'informes' && (
-          <div className="space-y-4">
-            {/* Header con filtros de año y mes */}
-            <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center">
-              <h2 className="text-lg font-bold">Informes</h2>
-              <div className="flex gap-2">
-                <select
-                  value={filtroAnioInforme}
-                  onChange={(e) => setFiltroAnioInforme(e.target.value)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
-                >
-                  <option value="todos">Todos los años</option>
-                  {aniosHastaHoy().slice().reverse().map(a => (
-                    <option key={a} value={a}>{a}</option>
-                  ))}
-                </select>
-                <select
-                  value={filtroMesInforme}
-                  onChange={(e) => setFiltroMesInforme(e.target.value)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
-                >
-                  <option value="todos">Todos los meses</option>
-                  {MESES.map((mes, index) => (
-                    <option key={index} value={index}>{mes}</option>
-                  ))}
-                </select>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-0">
+            {/* Columna izquierda: índice de informes y período, como el sumario de un diario */}
+            <aside className="lg:col-span-3 lg:pr-6 lg:border-r border-slate-200 space-y-4">
+              <h2 className="font-serif text-2xl font-semibold text-slate-800 pb-2 border-b-2 border-slate-800">Informes</h2>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-500 mb-1.5">Período</p>
+                <div className="flex lg:flex-col gap-2">
+                  <select
+                    value={filtroAnioInforme}
+                    onChange={(e) => setFiltroAnioInforme(e.target.value)}
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
+                  >
+                    <option value="todos">Todos los años</option>
+                    {aniosHastaHoy().slice().reverse().map(a => (
+                      <option key={a} value={a}>{a}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={filtroMesInforme}
+                    onChange={(e) => setFiltroMesInforme(e.target.value)}
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
+                  >
+                    <option value="todos">Todos los meses</option>
+                    {MESES.map((mes, index) => (
+                      <option key={index} value={index}>{mes}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            </div>
+              <nav>
+                <p className="text-xs uppercase tracking-wide text-slate-500 mb-1">Ver</p>
+                <div className="flex lg:flex-col flex-wrap gap-x-4">
+                  {[
+                    { id: 'saldo-proveedor', label: 'Saldo por proveedor' },
+                    { id: 'compras-proveedor', label: 'Compras por proveedor' },
+                    { id: 'compras-rubro', label: 'Compras por rubro' },
+                    { id: 'pagos-mes', label: 'Pagos del mes' },
+                    { id: 'modificaciones', label: 'Modificaciones' },
+                    { id: 'anulaciones', label: 'Anulaciones' },
+                  ].map(tab => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setInformeActivo(tab.id)}
+                      className={`text-left py-2 text-sm lg:border-b border-slate-200 transition-colors ${
+                        informeActivo === tab.id
+                          ? 'font-semibold text-slate-900 lg:pl-2 lg:border-l-2 lg:border-l-red-500'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </nav>
+            </aside>
 
-            {/* Sub-tabs de informes */}
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'saldo-proveedor', label: 'Saldo por Proveedor', icon: Building2 },
-                { id: 'anulaciones', label: 'Anulaciones', icon: AlertCircle },
-                { id: 'modificaciones', label: 'Modificaciones', icon: Edit3 },
-                { id: 'compras-proveedor', label: 'Compras por Proveedor', icon: Building2 },
-                { id: 'compras-rubro', label: 'Compras por Rubro', icon: Truck },
-                { id: 'pagos-mes', label: 'Pagos del Mes', icon: DollarSign },
-              ].map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setInformeActivo(tab.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                    informeActivo === tab.id
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  <tab.icon className="w-3.5 h-3.5" />
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
+            {/* Columna derecha: el informe elegido */}
+            <section className="lg:col-span-9 lg:pl-6 space-y-4 min-w-0">
             {/* INFORME: Saldo por Proveedor */}
             {informeActivo === 'saldo-proveedor' && (
               <div className="space-y-4">
@@ -7215,6 +7227,7 @@ function App() {
                 </div>
               );
             })()}
+            </section>
           </div>
         )}
       </main>
