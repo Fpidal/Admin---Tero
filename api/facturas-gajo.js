@@ -22,6 +22,8 @@
 //   pendientes                      → comprobantes de Gajo sin vincular para revisar
 //   importar { gajo_id }            → lo crea en Admin (o lo vincula si ya estaba cargado)
 //   vincular { gajo_id, admin_id }  → lo une con un comprobante que ya está en Admin
+//   diferencias                     → ya unidas cuyo monto difiere más de $10 (sin conciliar)
+//   conciliar { admin_id, tabla, usar: 'gajo'|'admin' } → iguala a Gajo o deja el de Admin
 //   sincronizar                     → respaldo del aviso automático: importa lo nuevo que no
 //                                     llegó, aplica correcciones y anulaciones
 import { createClient } from '@supabase/supabase-js';
@@ -34,7 +36,9 @@ const TERO_ID = '6a36ee05-063b-4e42-973a-c05a8b003431';
 // Desde cuándo entra todo solo. Lo cargado en Gajo antes de esta hora se revisa a mano.
 const AUTO_DESDE = '2026-12-20T03:00:00Z'; // 20/12/26 00:00 hora Argentina
 // Comprobantes de Gajo con fecha desde acá que no están en Admin aparecen para revisar
-const REVISAR_DESDE = '2026-12-01';
+const REVISAR_DESDE = '2026-01-01';
+// Diferencia de monto que se toma como redondeo: hasta acá la factura queda conciliada sola
+const TOLERANCIA = 10;
 const VENTANA_AVISO_MIN = 15;
 
 const json = (res, status, body) => res.status(status).json(body);
@@ -106,6 +110,8 @@ export default async function handler(req, res) {
         return json(res, 200, await importar(ctx, gf));
       }
       case 'vincular': return json(res, 200, await vincular(ctx, body));
+      case 'diferencias': return json(res, 200, await diferencias(ctx));
+      case 'conciliar': return json(res, 200, await conciliar(ctx, body));
       case 'sincronizar': return json(res, 200, await sincronizar(ctx));
       default: return json(res, 400, { error: 'Acción desconocida' });
     }
@@ -151,7 +157,8 @@ async function importar(ctx, gf) {
   if (error) throw error;
   const igual = candidatas.find(c => mismoNumero(c.numero, gf.numero_factura));
   if (igual) {
-    const { error: e } = await admin.from(tabla).update({ gajo_id: gf.id }).eq('id', igual.id).is('gajo_id', null);
+    const conciliada = Math.abs(r2(igual.monto) - r2(Math.abs(gf.total))) <= TOLERANCIA;
+    const { error: e } = await admin.from(tabla).update({ gajo_id: gf.id, gajo_conciliada: conciliada }).eq('id', igual.id).is('gajo_id', null);
     if (e) throw e;
     return { vinculada: etiqueta(gf), admin_id: igual.id, tabla };
   }
@@ -161,7 +168,7 @@ async function importar(ctx, gf) {
     const { data, error: e } = await admin.from('facturas').insert({
       proveedor_id: prov.id, numero: normalizarNumero(gf.numero_factura), monto, fecha: gf.fecha,
       vencimiento: sumarDias(gf.fecha, prov.condicion_pago), estado: 'pendiente',
-      concepto: 'Cargada en Gajo', gajo_id: gf.id,
+      concepto: 'Cargada en Gajo', gajo_id: gf.id, gajo_conciliada: true,
     }).select('id').single();
     if (e?.code === '23505') return yaCreada(ctx, gf);
     if (e) throw e;
@@ -174,7 +181,7 @@ async function importar(ctx, gf) {
   }
   const { data, error: e } = await admin.from('notas_credito').insert({
     proveedor_id: prov.id, numero: normalizarNumero(gf.numero_factura), monto, fecha: gf.fecha,
-    factura_id: facturaId, concepto: 'Cargada en Gajo', gajo_id: gf.id,
+    factura_id: facturaId, concepto: 'Cargada en Gajo', gajo_id: gf.id, gajo_conciliada: true,
   }).select('id').single();
   if (e?.code === '23505') return yaCreada(ctx, gf);
   if (e) throw e;
@@ -248,6 +255,7 @@ async function aplicarCambios(ctx, vinc, gf, campos) {
       return { revisar: etiqueta(gf), motivo: 'total $0 en Gajo' };
     }
     cambios.monto = monto;
+    cambios.gajo_conciliada = true;
   }
   if (campos.includes('proveedor_id')) {
     const prov = await proveedorAdmin(ctx, gf.proveedores?.codigo);
@@ -269,7 +277,7 @@ async function aplicarCambios(ctx, vinc, gf, campos) {
   const { error } = await admin.from(tabla).update(cambios).eq('id', fila.id);
   if (error) throw error;
   if (cambios.monto !== undefined) await recalcularEstado(ctx, tabla === 'facturas' ? fila.id : fila.factura_id);
-  return { actualizada: etiqueta(gf), campos: Object.keys(cambios) };
+  return { actualizada: etiqueta(gf), campos: Object.keys(cambios).filter(c => c !== 'gajo_conciliada') };
 }
 
 // ---------- Aviso automático desde Gajo ----------
@@ -356,14 +364,15 @@ async function vincular(ctx, body) {
   if (await vinculado(ctx, gf.id)) return { error: 'Ese comprobante de Gajo ya está vinculado' };
   const tabla = esNC(gf) ? 'notas_credito' : 'facturas';
   const prov = await proveedorAdmin(ctx, gf.proveedores?.codigo);
-  const { data: fila, error } = await admin.from(tabla).select('id, proveedor_id, gajo_id').eq('id', body.admin_id).maybeSingle();
+  const { data: fila, error } = await admin.from(tabla).select('id, proveedor_id, gajo_id, monto').eq('id', body.admin_id).maybeSingle();
   if (error) throw error;
   if (!fila) return { error: 'No se encontró el comprobante en Admin' };
   if (fila.gajo_id) return { error: 'Ese comprobante de Admin ya está vinculado con otro de Gajo' };
   if (!prov || fila.proveedor_id !== prov.id) return { error: 'Son de proveedores distintos' };
-  const { error: e } = await admin.from(tabla).update({ gajo_id: gf.id }).eq('id', fila.id).is('gajo_id', null);
+  const conciliada = Math.abs(r2(fila.monto) - r2(Math.abs(gf.total))) <= TOLERANCIA;
+  const { error: e } = await admin.from(tabla).update({ gajo_id: gf.id, gajo_conciliada: conciliada }).eq('id', fila.id).is('gajo_id', null);
   if (e) throw e;
-  return { vinculada: etiqueta(gf), admin_id: fila.id };
+  return { vinculada: etiqueta(gf), admin_id: fila.id, conciliada };
 }
 
 // Respaldo del aviso: lo nuevo que no llegó, correcciones y anulaciones de lo traído
@@ -392,4 +401,71 @@ async function sincronizar(ctx) {
     else if (out.pendiente) r.sinProveedor.push(`${etiqueta(gf)}: ${out.pendiente}`);
   }
   return r;
+}
+
+// ---------- Diferencias de monto en lo ya unido ----------
+async function diferencias(ctx) {
+  const { admin, gajo } = ctx;
+  const [{ data: fs, error: e1 }, { data: ns, error: e2 }] = await Promise.all([
+    admin.from('facturas').select('id, numero, monto, fecha, estado, proveedor_id, gajo_id, proveedores(nombre)').not('gajo_id', 'is', null).or('gajo_conciliada.is.null,gajo_conciliada.eq.false').range(0, 4999),
+    admin.from('notas_credito').select('id, numero, monto, fecha, proveedor_id, gajo_id, proveedores(nombre)').not('gajo_id', 'is', null).or('gajo_conciliada.is.null,gajo_conciliada.eq.false').range(0, 4999),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  const filas = [...fs.map(f => ({ ...f, tabla: 'facturas' })), ...ns.map(n => ({ ...n, tabla: 'notas_credito' }))];
+  if (!filas.length) return { diferencias: [] };
+  const ids = filas.map(f => f.gajo_id);
+  const totales = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await gajo.from('facturas_proveedor').select('id, numero_factura, fecha, total')
+      .eq('restaurante_id', TERO_ID).in('id', ids.slice(i, i + 200));
+    if (error) throw error;
+    data.forEach(g => { totales[g.id] = g; });
+  }
+  const pagadas = new Set();
+  const facturaIds = fs.map(f => f.id);
+  if (facturaIds.length) {
+    const { data: ps } = await admin.from('pagos').select('factura_id').in('factura_id', facturaIds);
+    (ps || []).forEach(p => pagadas.add(p.factura_id));
+  }
+  return {
+    diferencias: filas.filter(f => totales[f.gajo_id]).map(f => {
+      const g = totales[f.gajo_id];
+      const montoGajo = r2(Math.abs(g.total));
+      return {
+        admin_id: f.id, tabla: f.tabla, proveedor: f.proveedores?.nombre || '?', numero: f.numero, numeroGajo: g.numero_factura,
+        fecha: f.fecha, fechaGajo: g.fecha, montoAdmin: r2(f.monto), montoGajo, dif: r2(Number(f.monto) - montoGajo),
+        estado: f.estado || null, tienePagos: pagadas.has(f.id),
+      };
+    }).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)),
+  };
+}
+
+async function conciliar(ctx, body) {
+  const { admin, gajo } = ctx;
+  const tabla = body.tabla === 'notas_credito' ? 'notas_credito' : 'facturas';
+  if (!Number.isInteger(body.admin_id) || !['gajo', 'admin'].includes(body.usar)) return { error: 'Faltan datos' };
+  const { data: fila, error } = await admin.from(tabla).select('*').eq('id', body.admin_id).maybeSingle();
+  if (error) throw error;
+  if (!fila?.gajo_id) return { error: 'No está unida con Gajo' };
+  if (body.usar === 'admin') {
+    const { error: e } = await admin.from(tabla).update({ gajo_conciliada: true }).eq('id', fila.id);
+    if (e) throw e;
+    return { conciliada: true, monto: r2(fila.monto) };
+  }
+  const { data: g, error: eg } = await gajo.from('facturas_proveedor').select('total').eq('id', fila.gajo_id).eq('restaurante_id', TERO_ID).maybeSingle();
+  if (eg) throw eg;
+  if (!g) return { error: 'Ya no está en Gajo' };
+  const monto = r2(Math.abs(g.total));
+  if (tabla === 'facturas') {
+    await admin.from('modificaciones').insert({
+      tipo: 'factura', referencia_id: fila.id, datos_originales: fila, campo_modificado: 'monto',
+      valor_anterior: fila.monto, valor_nuevo: monto, motivo: 'Conciliación con Gajo',
+      fecha_modificacion: new Date().toISOString(),
+    });
+  }
+  const { error: e } = await admin.from(tabla).update({ monto, gajo_conciliada: true }).eq('id', fila.id);
+  if (e) throw e;
+  await recalcularEstado(ctx, tabla === 'facturas' ? fila.id : fila.factura_id);
+  return { conciliada: true, monto, anterior: r2(fila.monto) };
 }
