@@ -11,7 +11,8 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pi
 import { supabase, MODO_PRUEBA, TIPO_LINK_AUTH, setSoloConsulta } from './supabase';
 import { LoginScreen, ElegirClave, SinAcceso, SeccionUsuarios } from './Acceso';
 import { seccionesDePerfil, nombreRol } from './secciones';
-import { DetalleFactura, DetalleEmpleado } from './Detalles';
+import { DetalleFactura, DetalleEmpleado, conceptoDePago, cuentaParaSueldo } from './Detalles';
+import { PagosSemanales } from './Graficos';
 import { APP_VERSION, APP_FECHA, CHANGELOG } from './version';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -245,12 +246,24 @@ const DEMO_FACTURAS = [
 ];
 
 const DEMO_PAGOS = [
-  { id: 1, tipo: 'factura', referencia_id: 5, descripcion: 'Verdulería La Huerta - Fact. C-0001-00022222', monto: 45000, fecha: hace(5), metodo: 'Efectivo', estado: 'confirmado', conciliado: true, conciliado_nota: 'Pago en efectivo' },
-  { id: 2, tipo: 'factura', referencia_id: 1, descripcion: 'Pescadería del Puerto - Fact. A-0001-00012345 (parcial)', monto: 100000, fecha: hace(8), metodo: 'Transferencia', estado: 'confirmado', conciliado: true, conciliado_nota: 'Banco orden 45678' },
-  { id: 3, tipo: 'sueldo', referencia_id: 1, descripcion: 'Sueldo Diciembre - María García', monto: 850000, fecha: hace(15), metodo: 'Transferencia', estado: 'confirmado', conciliado: false },
-  { id: 4, tipo: 'sueldo', referencia_id: 2, descripcion: 'Sueldo Diciembre - Roberto López', monto: 520000, fecha: hace(15), metodo: 'Transferencia', estado: 'confirmado', conciliado: false },
-  { id: 5, tipo: 'sueldo', referencia_id: 3, descripcion: 'Sueldo Diciembre - Lucía Martínez', monto: 480000, fecha: hace(15), metodo: 'Mercado Pago', estado: 'confirmado', conciliado: true, conciliado_nota: 'MP confirmado' },
-  { id: 6, tipo: 'factura', referencia_id: 2, descripcion: 'Carnes Don Mario - Fact. A-0003-00098765', monto: 320000, fecha: hace(5), metodo: 'Transferencia', estado: 'confirmado', conciliado: false },
+  { id: 1, tipo: 'factura', referencia_id: 5, factura_id: 5, descripcion: 'Pago Saldo Verdulería La Huerta - Factura C-0001-00022222', monto: 45000, fecha: hace(5), metodo: 'Efectivo', estado_pago: 'confirmado', conciliado: true, conciliado_nota: 'Pago en efectivo' },
+  { id: 2, tipo: 'factura', referencia_id: 1, factura_id: 1, descripcion: 'Pago Parcial Pescadería del Puerto - Factura A-0001-00012345', monto: 100000, fecha: hace(8), metodo: 'Transferencia', estado_pago: 'confirmado', conciliado: true, conciliado_nota: 'Banco orden 45678' },
+  { id: 3, tipo: 'sueldo', referencia_id: 1, descripcion: 'Sueldo - María García', monto: 850000, fecha: hace(15), metodo: 'Transferencia', estado_pago: 'confirmado', conciliado: false },
+  { id: 4, tipo: 'sueldo', referencia_id: 2, descripcion: 'Sueldo - Roberto López', monto: 520000, fecha: hace(15), metodo: 'Transferencia', estado_pago: 'confirmado', conciliado: false },
+  { id: 5, tipo: 'sueldo', referencia_id: 3, descripcion: 'Sueldo - Lucía Martínez', monto: 480000, fecha: hace(15), metodo: 'Mercado Pago', estado_pago: 'confirmado', conciliado: true, conciliado_nota: 'MP confirmado' },
+  { id: 6, tipo: 'factura', referencia_id: 2, factura_id: 2, descripcion: 'Pago Parcial Carnes Don Mario - Factura A-0003-00098765', monto: 320000, fecha: hace(5), metodo: 'Transferencia', estado_pago: 'confirmado', conciliado: false },
+  // Semanas anteriores (para los gráficos semanales y de sueldos en modo demo)
+  ...Array.from({ length: 40 }, (_, k) => ({
+    id: 100 + k,
+    tipo: k % 3 === 0 ? 'factura' : 'sueldo',
+    referencia_id: k % 3 === 0 ? 3 : (k % 5) + 1,
+    descripcion: k % 3 === 0 ? 'Pago a Bodega Santa Julia' : (k % 4 === 0 ? 'Anticipo - Demo' : 'Sueldo - Demo'),
+    monto: k % 3 === 0 ? 180000 + (k * 7919) % 220000 : 110000 + (k * 3571) % 60000,
+    fecha: hace(7 + k * 4),
+    metodo: k % 2 ? 'Transferencia' : 'Efectivo',
+    estado_pago: 'confirmado',
+    conciliado: false,
+  })),
 ];
 
 const DEMO_NOTAS_CREDITO = [
@@ -3385,6 +3398,31 @@ function App() {
     return { error };
   };
 
+  // Pagar varias facturas de un proveedor juntas (panel de detalle → "Pagar seleccionadas").
+  // Van a la orden de pago pendiente como cualquier pago, en UN solo insert: o entran todos o ninguno.
+  const pagarFacturasJuntas = async (lista, { metodo, fecha }) => {
+    const filas = [];
+    for (const f of lista) {
+      const { saldo } = calcularSaldoFactura(f, pagos, notasCredito);
+      if (saldo <= 0.005) continue;
+      filas.push({
+        tipo: 'factura',
+        referencia_id: f.proveedor_id,
+        factura_id: f.id,
+        descripcion: `Pago Saldo ${f.proveedor} - Factura ${f.numero}`,
+        monto: redondear2(saldo),
+        fecha,
+        metodo,
+      });
+    }
+    if (!filas.length) return { error: { message: 'Las facturas marcadas ya no tienen saldo' } };
+    const orden = await obtenerOrdenPendiente('proveedores', null);
+    if (!orden) return { error: { message: 'No se pudo crear la orden de pago. No se guardó nada.' } };
+    const { error } = await supabase.from('pagos').insert(filas.map(x => ({ ...x, orden_pago_id: orden.id, estado_pago: 'pendiente' })));
+    if (!error) { await fetchPagos(); await fetchOrdenesPago(); }
+    return { error };
+  };
+
   const updatePago = async (id, pagoData, modificacion = null) => {
     // Si hay modificación de monto, guardar en la tabla modificaciones
     if (modificacion?.motivo) {
@@ -3831,6 +3869,8 @@ function App() {
     setFacturaDetalleId(null); setActiveTab('facturas'); window.scrollTo(0, 0);
   };
 
+  const abrirFacturaDesdeDashboard = (id) => { irAFacturas('todos'); setFacturaDetalleId(id); };
+
   // Cuentas por cobrar: saldo de las facturas de venta no cobradas (monto − cobros − NC de venta)
   const porCobrar = useMemo(() => {
     const cobrado = {};
@@ -3867,6 +3907,17 @@ function App() {
     return pagosMap;
   }, [pagos, filtroMesEmpleadosTab, filtroAnioEmpleadosTab]);
 
+  // Avance del mes en curso: sueldo + anticipos pagados (confirmados) por empleado, contra su sueldo pactado
+  const sueldoPagadoEsteMes = useMemo(() => {
+    const hoy = new Date();
+    const m = {};
+    pagos
+      .filter(p => p.tipo === 'sueldo' && p.estado_pago === 'confirmado' && coincideMesAnio(p.fecha, hoy.getMonth(), hoy.getFullYear()))
+      .filter(p => cuentaParaSueldo(conceptoDePago(p.descripcion)))
+      .forEach(p => { m[p.referencia_id] = (m[p.referencia_id] || 0) + (parseFloat(p.monto) || 0); });
+    return m;
+  }, [pagos]);
+
   // Total pagado a empleados en el mes seleccionado (suma directa de pagos confirmados)
   const totalPagadoEmpleadosMes = useMemo(() => {
     return pagos
@@ -3896,9 +3947,8 @@ function App() {
   }, [pagos, notasCredito, facturas, proveedores]);
 
   // Facturas filtradas con saldo calculado (incluye pagos + NC)
-  const facturasFiltradas = useMemo(() => {
-    return facturas
-      .map(f => {
+  // Factura con pagado, en orden, NC, saldo y estado visual (lo usan la lista y el panel de detalle)
+  const enriquecerFactura = (f) => {
         const pagado = pagosPorFactura[f.id] || 0;
         const pendiente = pagosPendientesPorFactura[f.id] || 0;
         const nc = ncPorFactura[f.id] || 0;
@@ -3920,7 +3970,11 @@ function App() {
           saldo,
           estadoDisplay
         };
-      })
+  };
+
+  const facturasFiltradas = useMemo(() => {
+    return facturas
+      .map(enriquecerFactura)
       .filter(f => {
         const matchSearch = f.proveedor.toLowerCase().includes(searchTerm.toLowerCase()) ||
                            f.numero.toLowerCase().includes(searchTerm.toLowerCase());
@@ -4285,7 +4339,7 @@ function App() {
                         {facturasVencidasDash.map(f => {
                           const dias = getDiasVencimiento(f.vencimiento);
                           return (
-                            <div key={f.id} className="flex items-center justify-between p-2 bg-red-50 rounded-lg">
+                            <div key={f.id} onClick={() => abrirFacturaDesdeDashboard(f.id)} title="Ver detalle" className="flex items-center justify-between p-2 bg-red-50 rounded-lg cursor-pointer hover:bg-red-100">
                               <div>
                                 <p className="font-medium text-xs">{f.proveedor}</p>
                                 <p className="text-[10px] text-slate-400">{f.numero}</p>
@@ -4326,7 +4380,7 @@ function App() {
                         {facturasProximas.map(f => {
                           const dias = getDiasVencimiento(f.vencimiento);
                           return (
-                            <div key={f.id} className="flex items-center justify-between p-2 bg-amber-50 rounded-lg">
+                            <div key={f.id} onClick={() => abrirFacturaDesdeDashboard(f.id)} title="Ver detalle" className="flex items-center justify-between p-2 bg-amber-50 rounded-lg cursor-pointer hover:bg-amber-100">
                               <div>
                                 <p className="font-medium text-xs">{f.proveedor}</p>
                                 <p className="text-[10px] text-slate-400">{f.numero}</p>
@@ -4343,36 +4397,38 @@ function App() {
                   </div>
                 </div>
 
-                {/* Últimos pagos */}
-                <div className="glass rounded-2xl p-5 glow">
-                  <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                    <CreditCard className="w-5 h-5 text-emerald-400" />
-                    Últimos Pagos
-                  </h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full">
-                      <thead>
-                        <tr className="text-left text-slate-400 text-sm border-b border-slate-200">
-                          <th className="pb-3 font-medium">Fecha</th>
-                          <th className="pb-3 font-medium">Descripción</th>
-                          <th className="pb-3 font-medium">Método</th>
-                          <th className="pb-3 font-medium text-right">Monto</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {pagos.filter(p => p.estado_pago === 'confirmado').slice(0, 5).map(p => (
-                          <tr key={p.id} className="border-b border-slate-100">
-                            <td className="py-3 text-sm">{formatDate(p.fecha)}</td>
-                            <td className="py-3 text-sm">{p.descripcion}</td>
-                            <td className="py-3 text-sm text-slate-400">{p.metodo}</td>
-                            <td className="py-3 text-sm text-right font-semibold mono text-emerald-400">
-                              {formatCurrency(p.monto)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                {/* Pagos por semana: para comparar la semana con la anterior y con el promedio */}
+                <div className="glass rounded-2xl p-4 glow">
+                  <div className="flex items-baseline justify-between mb-3">
+                    <h3 className="text-sm font-semibold">Pagos por semana</h3>
+                    <span className="text-[11px] text-slate-500">confirmados · lunes a domingo</span>
                   </div>
+                  <PagosSemanales pagos={pagos} formatCurrency={formatCurrency} />
+                </div>
+
+                {/* Últimos pagos: misma lista que Vencidas, para que se lea igual */}
+                <div className="glass rounded-2xl p-4 glow">
+                  <div className="flex items-baseline justify-between mb-3">
+                    <h3 className="text-sm font-semibold">Últimos pagos</h3>
+                    <button onClick={() => { setActiveTab('pagos'); window.scrollTo(0, 0); }} className="text-[11px] text-blue-600 hover:underline">Ver todos →</button>
+                  </div>
+                  {(() => {
+                    const ultimos = pagos.filter(p => p.estado_pago === 'confirmado').slice().sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.id - a.id)).slice(0, 8);
+                    if (!ultimos.length) return <p className="text-slate-400 text-xs">Sin pagos confirmados</p>;
+                    return (
+                      <div className="space-y-1.5">
+                        {ultimos.map(p => (
+                          <div key={p.id} className="flex items-center justify-between gap-3 p-2 bg-slate-50 rounded-lg">
+                            <div className="min-w-0">
+                              <p className="font-medium text-xs truncate">{p.descripcion || '—'}</p>
+                              <p className="text-[10px] text-slate-400">{formatDate(p.fecha)} · {p.metodo || '—'}</p>
+                            </div>
+                            <p className="font-semibold mono text-xs text-slate-800 shrink-0">{formatCurrency(p.monto)}</p>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
               <div className="columna-diario lg:col-span-5 space-y-6 lg:pl-6 lg:border-l border-slate-200">
@@ -5394,7 +5450,10 @@ function App() {
             </div>
 
             {(() => {
-              const facturaDetalle = facturaDetalleId ? facturasFiltradas.find(f => f.id === facturaDetalleId) || null : null;
+              // Puede abrirse una factura que no está en la lista filtrada (desde "Proveedor"): se calcula igual
+              const facturaDetalle = facturaDetalleId
+                ? facturasFiltradas.find(f => f.id === facturaDetalleId) || (() => { const raw = facturas.find(f => f.id === facturaDetalleId); return raw ? enriquecerFactura(raw) : null; })()
+                : null;
               return (
             <div className={`grid grid-cols-1 ${facturaDetalle ? 'lg:grid-cols-12' : ''} gap-0`}>
             <div className={`glass rounded-2xl glow overflow-hidden ${facturaDetalle ? 'lg:col-span-7 self-start' : ''}`}>
@@ -5488,16 +5547,21 @@ function App() {
                 <DetalleFactura
                   factura={facturaDetalle}
                   proveedor={proveedores.find(p => p.id === facturaDetalle.proveedor_id)}
+                  facturas={facturas}
                   pagos={pagos}
                   notasCredito={notasCredito}
                   ordenesPago={ordenesPago}
                   pagoEsDeFactura={pagoEsDeFactura}
+                  calcularSaldoFactura={calcularSaldoFactura}
                   formatCurrency={formatCurrency}
                   formatDate={formatDate}
+                  hoyISO={hoyISO}
                   onCerrar={() => setFacturaDetalleId(null)}
+                  onPagarVarias={pagarFacturasJuntas}
+                  onAbrirFactura={(id) => setFacturaDetalleId(id)}
                   onEditar={(f) => { setSelectedItem(f); setShowModal('factura'); }}
                   onPagar={(f) => { setSelectedItem({ tipo: 'factura', facturaPreseleccionada: f }); setShowModal('pago'); }}
-                  onVerProveedor={(prov) => { setFiltroProveedorFactura(String(prov.id)); setFacturaDetalleId(null); }}
+                  onVerFacturasProveedor={() => { setFiltroProveedorFactura(String(facturaDetalle.proveedor_id)); setFiltroEstado('todos'); setSearchTerm(''); }}
                 />
               </div>
             )}
@@ -5698,6 +5762,7 @@ function App() {
                       {!empleadoDetalle && <th className="px-5 py-4 font-medium">Banco</th>}
                       <th className="px-5 py-4 font-medium text-right">Sueldo</th>
                       <th className="px-5 py-4 font-medium text-right">Pagado {filtroMesEmpleadosTab !== 'todos' ? `${MESES[parseInt(filtroMesEmpleadosTab)]}${filtroAnioEmpleadosTab !== 'todos' ? ' ' + filtroAnioEmpleadosTab : ''}` : ''}</th>
+                      <th className="px-5 py-4 font-medium" title="Sueldo y anticipos pagados este mes, contra lo pactado">{MESES[new Date().getMonth()]}</th>
                       {!empleadoDetalle && <th className="px-5 py-4 font-medium text-right">Acciones</th>}
                     </tr>
                   </thead>
@@ -5729,7 +5794,26 @@ function App() {
                               {formatCurrency(pagadoMes, false)}
                             </span>
                           </td>
-{!empleadoDetalle && (
+                          <td className="px-5 py-4 w-36">
+                            {(() => {
+                              const pactado = parseFloat(e.sueldo) || 0;
+                              const pagado = sueldoPagadoEsteMes[e.id] || 0;
+                              if (pactado <= 0) return <span className="text-xs text-slate-400">sin sueldo fijo</span>;
+                              const pct = Math.round((pagado / pactado) * 100);
+                              const falta = pactado - pagado;
+                              return (
+                                <div title={`Pagado ${formatCurrency(pagado, false)} de ${formatCurrency(pactado, false)}`}>
+                                  <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                    <div className={`h-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-blue-500'}`} style={{ width: `${Math.min(100, pct)}%` }} />
+                                  </div>
+                                  <p className={`text-[11px] mt-1 ${falta > 1 ? 'text-slate-500' : 'text-emerald-600'}`}>
+                                    {falta > 1 ? `falta ${formatCurrency(falta, false)}` : pct > 100 ? `completo · ${pct}%` : 'completo'}
+                                  </p>
+                                </div>
+                              );
+                            })()}
+                          </td>
+                          {!empleadoDetalle && (
                           <td className="px-5 py-4 text-right" onClick={(ev) => ev.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
                               <button onClick={() => verHistorialSueldos(e)} className="p-2 hover:bg-emerald-100 rounded-lg transition-colors text-emerald-500" title="Historial de sueldos">

@@ -44,6 +44,12 @@ export const CHANGELOG = [
       'Facturas: al tocar una fila se abre el detalle a la derecha, con saldo, pagos, órdenes, notas de crédito y datos para transferir. Desde ahí se paga o se edita',
       'Empleados: al tocar una fila se abre la ficha a la derecha, con sueldo, antigüedad, pagos del mes y del año, últimos pagos e historial de sueldo',
       'Facturas: nuevo filtro "Con saldo" (pendientes y vencidas juntas)',
+      'Paneles de detalle con pestañas y su propio desplazamiento, del mismo alto que la pantalla',
+      'Facturas, pestaña Proveedor: cuánto se le debe y cuánto está vencido, cuántos días se le paga en promedio contra su condición, compras de los últimos 6 meses y CBU para copiar',
+      'Facturas: se pueden marcar varias facturas del mismo proveedor y pagarlas juntas. Van a la orden de pago pendiente como cualquier pago',
+      'Empleados: pactado contra pagado del mes (sueldo y anticipos), gráfico de 6 meses y total del año por concepto. En la lista, una barra muestra cuánto se pagó del mes',
+      'Dashboard: nuevo gráfico de pagos por semana (proveedores, empleados y otros) para comparar con la semana anterior y el promedio',
+      'Dashboard: Últimos pagos con la misma letra que el resto. Tocar una factura vencida o por vencer abre su detalle',
     ],
   },
 ];

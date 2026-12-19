@@ -347,3 +347,5 @@ html, body {
 /* Panel de detalle: los importes en mono un punto más chicos que el texto para que no "pesen" */
 .panel-cuerpo .mono { font-size: 12.5px; }
 .panel-cuerpo .text-base.mono { font-size: 16px; }
+/* Filas clickeables del Dashboard: un leve fondo al pasar el mouse */
+.columna-diario .cursor-pointer:hover { background: #f4e7da !important; }
