@@ -15,7 +15,8 @@ Dashboard de **gestión financiera/administrativa** para el restaurante Tero. Pe
 | Archivo | Descripción |
 |---------|-------------|
 | `src/App.jsx` | Componente principal con todo el dashboard |
-| `src/supabase.js` | Configuración de conexión a Supabase |
+| `src/supabase.js` | Configuración de conexión a Supabase (en modo demo bloquea todas las escrituras) |
+| `src/version.js` | Historial de versiones (CHANGELOG) que se ve en el modal de Novedades |
 | `src/index.css` | Estilos globales y clases custom |
 
 ## Tecnologías
@@ -84,10 +85,11 @@ CREATE TABLE pagos (
   descripcion TEXT,
   monto NUMERIC NOT NULL,
   fecha DATE NOT NULL,
-  metodo TEXT, -- Efectivo, Transferencia, Mercado Pago
-  estado TEXT DEFAULT 'confirmado', -- confirmado, anulado
+  metodo TEXT, -- Efectivo, Transferencia, Mercado Pago, E-Cheq
+  estado_pago TEXT, -- 'pendiente' (en una orden de pago sin confirmar) o 'confirmado'. Los anulados se BORRAN y quedan en anulaciones
+  orden_pago_id INTEGER REFERENCES ordenes_pago(id),
+  factura_id INTEGER REFERENCES facturas(id), -- vínculo con la factura (ver migración 20260812). referencia_id es el PROVEEDOR
   conciliado BOOLEAN DEFAULT FALSE, -- para conciliación bancaria
-  conciliado_nota TEXT, -- observación de conciliación (ej: "Banco OP 123")
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -267,6 +269,40 @@ CREATE TABLE cobros (
 - ✅ Módulo de Ingresos (Clientes, Facturas de Venta, Cobros, Cta. Corriente)
 - ✅ Estado de factura de venta actualizado automáticamente al cobrar
 
+## Versiones / Changelog
+
+La app muestra su versión debajo de "Gestión Financiera" (ej: `V.1 (18/12/26)`). Al hacer clic se abre el modal de **Novedades** con el historial completo. Todo sale de `src/version.js`. Es el mismo esquema que Eventos y recetas-tero.
+
+### Regla obligatoria en CADA push a producción
+
+Agregar una entrada NUEVA arriba de todo en el array `CHANGELOG` de `src/version.js`:
+
+```js
+export const CHANGELOG = [
+  {
+    version: 'V.2',        // subir el número respecto de la entrada anterior
+    fecha: '19/12/26',     // fecha del push, formato DD/MM/AA
+    cambios: [
+      'Descripción corta y clara del cambio, en lenguaje de usuario',
+    ],
+  },
+  // ...entradas anteriores debajo, NO borrarlas
+];
+```
+
+- La entrada más nueva va SIEMPRE primera: la app la marca como "actual".
+- `APP_VERSION` y `APP_FECHA` se derivan solas de `CHANGELOG[0]` — nunca editarlas a mano.
+- Los `cambios` se escriben pensando en quien usa el sistema, no en términos técnicos.
+- Nunca borrar entradas viejas: el historial sirve para rastrear qué versión introdujo un problema.
+
+## Reglas para no perder datos
+
+- Antes de cualquier cambio que escriba en la base (migraciones, updates masivos, correcciones de datos): respaldo JSON de las 13 tablas en `~/Proyectos/Admin-Tero-respaldos/<fecha>-<motivo>/` y verificar que las cantidades coincidan con la base.
+- Fechas: usar `hoyISO()` / `fechaISO(d)`; nunca `toISOString().split('T')[0]` (da la fecha UTC: después de las 21 hs, el día siguiente). Las fechas `YYYY-MM-DD` se leen con `new Date(f + 'T12:00:00')`.
+- Montos en inputs: si el estado guarda el valor de `parseInputMonto` ("1234.5"), mostrarlo con `formatMontoGuardado`, no con `formatInputMonto`.
+- Saldo de una factura de proveedor: `calcularSaldoFactura` (descuenta confirmados, pagos en orden pendiente y NC, redondeado a centavos).
+- Probar la app local con `?demo=true`: la app local apunta a la base REAL, y el modo demo es el único que no escribe.
+
 ## Deploy
 
-Push a main → Vercel hace deploy automático
+Push a main → Vercel hace deploy automático. No hay staging: **nunca pushear a main sin el OK de Francisco.** Trabajar en una rama y actualizar `src/version.js` antes de cada push.

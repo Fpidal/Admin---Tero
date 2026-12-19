@@ -1,14 +1,15 @@
-// Administración Tero - Dashboard v2.3
+// Administración Tero - la versión vive en src/version.js
 import { useState, useEffect, useMemo } from 'react';
 import {
   BarChart3, DollarSign, Users, FileText, AlertTriangle,
   Calendar, Plus, X, Search, ChevronDown, ChevronUp, ChevronRight,
   Building2, CreditCard, Clock, CheckCircle, AlertCircle,
   Truck, User, Edit3, Trash2, Filter, Download,
-  TrendingUp, TrendingDown, Loader2, LogOut, Eye, Printer, RefreshCw
+  TrendingUp, TrendingDown, Loader2, LogOut, Eye, Printer, RefreshCw, History
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
 import { supabase } from './supabase';
+import { APP_VERSION, APP_FECHA, CHANGELOG } from './version';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -47,17 +48,44 @@ const formatInputMonto = (value) => {
 };
 
 // Parsear monto formateado a número (soporta decimales con coma)
+// Devuelve el valor "guardado": dígitos y, si hay decimales, punto + hasta 2 decimales (ej "1234.5")
 const parseInputMonto = (value) => {
   if (!value) return '';
   // Quitar puntos de miles, reemplazar coma decimal por punto
-  const cleaned = value.toString().replace(/\./g, '').replace(',', '.');
-  return cleaned;
+  const cleaned = value.toString().replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.');
+  // Una sola coma decimal y máximo 2 decimales
+  const [ent, dec] = cleaned.split('.');
+  return dec !== undefined ? `${ent}.${dec.replace(/\D/g, '').slice(0, 2)}` : ent;
+};
+
+// Mostrar en un input un monto ya GUARDADO en el estado (número, o texto que salió de parseInputMonto).
+// En ese texto el punto es el decimal ("1234.5"), no el separador de miles: por eso no se puede
+// pasar por formatInputMonto, que lo leería como 12.345 y multiplicaría el importe.
+const formatMontoGuardado = (value) => {
+  if (value === '' || value === null || value === undefined) return '';
+  if (typeof value === 'number') return formatInputMonto(value);
+  const [ent, dec] = String(value).split('.');
+  const entFmt = ent ? new Intl.NumberFormat('es-AR').format(parseInt(ent, 10)) : '0';
+  return dec !== undefined ? `${entFmt},${dec.slice(0, 2)}` : entFmt;
 };
 
 const formatDate = (dateStr) => {
   if (!dateStr) return '-';
   const date = new Date(dateStr + 'T12:00:00');
   return date.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+// Fecha local en formato YYYY-MM-DD. No usar toISOString(): devuelve la fecha en UTC
+// y en Argentina (UTC-3), después de las 21 hs, da el día siguiente.
+const fechaISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const hoyISO = () => fechaISO(new Date());
+
+// Años para los selectores: desde el primer año con datos hasta el año en curso.
+// Así el año nuevo aparece solo, sin tocar el código cada enero.
+const ANIO_INICIO = 2024;
+const aniosHastaHoy = () => {
+  const actual = new Date().getFullYear();
+  return Array.from({ length: actual - ANIO_INICIO + 1 }, (_, i) => ANIO_INICIO + i);
 };
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -78,6 +106,23 @@ const pagoEsDeFactura = (pago, factura) => {
 // Unifica los separadores (espacio, guión o ambos) y rellena los ceros, para que
 // el mismo comprobante no quede cargado de cinco formas distintas.
 // La O y la l tipeadas donde van dígitos se corrigen a 0 y 1.
+// Redondeo a centavos: evita saldos de 0,0000001 por la aritmética de punto flotante
+const redondear2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// Saldo de una factura de proveedor.
+// - pagado: pagos confirmados (la plata ya salió)
+// - enOrden: pagos cargados que esperan en una orden de pago sin confirmar. Todavía no salieron,
+//   pero ya están comprometidos: si no se descuentan, la factura se vuelve a pagar (pago doble).
+// - nc: notas de crédito asignadas a la factura
+const calcularSaldoFactura = (f, pagos, notasCredito) => {
+  const suma = (lista) => redondear2(lista.reduce((s, x) => s + (Number(x.monto) || 0), 0));
+  const deLaFactura = pagos.filter(p => p.tipo === 'factura' && pagoEsDeFactura(p, f));
+  const pagado = suma(deLaFactura.filter(p => p.estado_pago === 'confirmado'));
+  const enOrden = suma(deLaFactura.filter(p => p.estado_pago === 'pendiente'));
+  const nc = suma(notasCredito.filter(n => n.factura_id === f.id));
+  return { pagado, enOrden, nc, saldo: redondear2(f.monto - pagado - enOrden - nc) };
+};
+
 const normalizarNumeroFactura = (valor) => {
   if (!valor) return '';
   const limpio = valor.toString().trim().toUpperCase();
@@ -160,12 +205,12 @@ const hoy = new Date();
 const hace = (dias) => {
   const d = new Date(hoy);
   d.setDate(d.getDate() - dias);
-  return d.toISOString().split('T')[0];
+  return fechaISO(d);
 };
 const dentro = (dias) => {
   const d = new Date(hoy);
   d.setDate(d.getDate() + dias);
-  return d.toISOString().split('T')[0];
+  return fechaISO(d);
 };
 
 const DEMO_FACTURAS = [
@@ -225,7 +270,7 @@ const isDemoMode = () => {
 function ModalInformeProveedor({ onClose, proveedores, facturas, pagos, notasCredito }) {
   const [proveedorId, setProveedorId] = useState('');
   const [fechaDesde, setFechaDesde] = useState('');
-  const [fechaHasta, setFechaHasta] = useState(new Date().toISOString().split('T')[0]);
+  const [fechaHasta, setFechaHasta] = useState(hoyISO());
   const [generando, setGenerando] = useState(false);
 
   const proveedor = proveedores.find(p => p.id === parseInt(proveedorId));
@@ -441,7 +486,7 @@ function ModalInformeProveedor({ onClose, proveedores, facturas, pagos, notasCre
     }
 
     // Guardar PDF
-    const fileName = `Informe_${prov?.nombre?.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
+    const fileName = `Informe_${prov?.nombre?.replace(/\s+/g, '_')}_${hoyISO()}.pdf`;
     doc.save(fileName);
     setGenerando(false);
     onClose();
@@ -530,7 +575,7 @@ function ModalInformeProveedor({ onClose, proveedores, facturas, pagos, notasCre
 function ModalInformeCliente({ onClose, clientes, facturasVenta, cobros }) {
   const [clienteId, setClienteId] = useState('');
   const [fechaDesde, setFechaDesde] = useState('');
-  const [fechaHasta, setFechaHasta] = useState(new Date().toISOString().split('T')[0]);
+  const [fechaHasta, setFechaHasta] = useState(hoyISO());
   const [generando, setGenerando] = useState(false);
 
   const cliente = clientes.find(c => c.id === parseInt(clienteId));
@@ -706,7 +751,7 @@ function ModalInformeCliente({ onClose, clientes, facturasVenta, cobros }) {
       }
 
       // Guardar PDF
-      const fileName = `CuentaCorriente_${cli?.nombre?.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`;
+      const fileName = `CuentaCorriente_${cli?.nombre?.replace(/\s+/g, '_')}_${hoyISO()}.pdf`;
       doc.save(fileName);
       setGenerando(false);
       onClose();
@@ -966,7 +1011,7 @@ function ModalFactura({ factura, proveedores, facturas = [], onClose, onSave, on
     iva_porcentaje: factura?.iva_porcentaje ?? 21,
     otras_retenciones: factura?.otras_retenciones || 0,
     monto: factura?.monto || '', // monto = neto (total)
-    fecha: factura?.fecha || new Date().toISOString().split('T')[0],
+    fecha: factura?.fecha || hoyISO(),
     dias_vencimiento: factura ? null : 0,
     vencimiento: factura?.vencimiento || '',
     estado: factura?.estado || 'pendiente',
@@ -1054,7 +1099,7 @@ function ModalFactura({ factura, proveedores, facturas = [], onClose, onSave, on
     if (!fecha || dias === null || dias === undefined) return '';
     const fechaBase = new Date(fecha + 'T12:00:00');
     fechaBase.setDate(fechaBase.getDate() + dias);
-    return fechaBase.toISOString().split('T')[0];
+    return fechaISO(fechaBase);
   };
 
   const handleProveedorChange = (proveedorId) => {
@@ -1386,12 +1431,12 @@ function ModalEmpleado({ empleado, onClose, onSave, onBaja, onDelete, isExEmplea
             {form.tipo_cobro === 'semanal' ? (
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Sueldo Semanal *</label>
-                <input type="text" required value={formatInputMonto(form.sueldo_semanal)} onChange={e => setForm({...form, sueldo_semanal: parseInputMonto(e.target.value)})} className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right" placeholder="0" />
+                <input type="text" required value={formatMontoGuardado(form.sueldo_semanal)} onChange={e => setForm({...form, sueldo_semanal: parseInputMonto(e.target.value)})} className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right" placeholder="0" />
               </div>
             ) : (
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Sueldo Mensual *</label>
-                <input type="text" required value={formatInputMonto(form.sueldo_mensual)} onChange={e => setForm({...form, sueldo_mensual: parseInputMonto(e.target.value)})} className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right" placeholder="0" />
+                <input type="text" required value={formatMontoGuardado(form.sueldo_mensual)} onChange={e => setForm({...form, sueldo_mensual: parseInputMonto(e.target.value)})} className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right" placeholder="0" />
               </div>
             )}
             <div>
@@ -1404,7 +1449,7 @@ function ModalEmpleado({ empleado, onClose, onSave, onBaja, onDelete, isExEmplea
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-slate-400 mb-1">Plus Mensual</label>
-              <input type="text" value={formatInputMonto(form.plus)} onChange={e => setForm({...form, plus: parseInputMonto(e.target.value)})} className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right" placeholder="0" />
+              <input type="text" value={formatMontoGuardado(form.plus)} onChange={e => setForm({...form, plus: parseInputMonto(e.target.value)})} className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right" placeholder="0" />
             </div>
             <div>
               <label className="block text-xs text-slate-400 mb-1">Sueldo Total</label>
@@ -1421,7 +1466,7 @@ function ModalEmpleado({ empleado, onClose, onSave, onBaja, onDelete, isExEmplea
             </div>
             <div>
               <label className="block text-xs text-slate-400 mb-1">Pago por evento</label>
-              <input type="text" value={formatInputMonto(form.pago_evento)} onChange={e => setForm({...form, pago_evento: parseInputMonto(e.target.value)})} className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right" placeholder="0" />
+              <input type="text" value={formatMontoGuardado(form.pago_evento)} onChange={e => setForm({...form, pago_evento: parseInputMonto(e.target.value)})} className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right" placeholder="0" />
             </div>
           </div>
           {/* Banco y CBU */}
@@ -1552,7 +1597,7 @@ function ModalHistorialSueldos({ empleado, historial, onClose }) {
             <tbody className="divide-y divide-slate-50">
               {historial.map((h, idx) => (
                 <tr key={h.id} className="hover:bg-slate-50/50">
-                  <td className="py-3 text-sm whitespace-nowrap">{new Date(h.fecha).toLocaleDateString('es-AR')}</td>
+                  <td className="py-3 text-sm whitespace-nowrap">{formatDate(h.fecha)}</td>
                   <td className={claseCelda(h, 'sueldo_semanal')}>{formatCurrency(h.sueldo_semanal || 0, false)}</td>
                   <td className={claseCelda(h, 'sueldo_mensual')}>{formatCurrency(h.sueldo_mensual || 0, false)}</td>
                   <td className={claseCelda(h, 'plus')}>{formatCurrency(h.plus || 0, false)}</td>
@@ -1618,7 +1663,7 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
     concepto_empleado: '',
     descripcion: '',
     monto: '',
-    fecha: new Date().toISOString().split('T')[0],
+    fecha: hoyISO(),
     metodo: 'Efectivo'
   });
   const [saving, setSaving] = useState(false);
@@ -1630,16 +1675,8 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
   // Pre-seleccionar factura si viene de ModalFactura
   useEffect(() => {
     if (facturaPreseleccionada) {
-      // Calcular saldo de la factura preseleccionada
-      const pagosFactura = pagos
-        .filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado' && pagoEsDeFactura(p, facturaPreseleccionada))
-        .reduce((sum, p) => sum + p.monto, 0);
-      const ncFactura = notasCredito
-        .filter(nc => nc.factura_id === facturaPreseleccionada.id)
-        .reduce((sum, nc) => sum + nc.monto, 0);
-      const saldo = facturaPreseleccionada.monto - pagosFactura - ncFactura;
-
-      setFacturaSeleccionada({ ...facturaPreseleccionada, pagado: pagosFactura, nc: ncFactura, saldo });
+      // Calcular saldo de la factura preseleccionada (descuenta también lo que ya está en una orden pendiente)
+      setFacturaSeleccionada({ ...facturaPreseleccionada, ...calcularSaldoFactura(facturaPreseleccionada, pagos, notasCredito) });
 
       // Setear el form con los datos del proveedor y factura
       setForm(prev => ({
@@ -1660,18 +1697,8 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
   const facturasDelProveedor = proveedorSeleccionado
     ? facturas
         .filter(f => f.proveedor_id === proveedorSeleccionado && f.estado !== 'pagada')
-        .map(f => {
-          // Calcular pagos CONFIRMADOS de esta factura
-          const pagosFactura = pagos
-            .filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado' && pagoEsDeFactura(p, f))
-            .reduce((sum, p) => sum + p.monto, 0);
-          // Calcular NC de esta factura
-          const ncFactura = notasCredito
-            .filter(nc => nc.factura_id === f.id)
-            .reduce((sum, nc) => sum + nc.monto, 0);
-          const saldo = f.monto - pagosFactura - ncFactura;
-          return { ...f, pagado: pagosFactura, nc: ncFactura, saldo };
-        })
+        // Saldo = monto - pagos confirmados - pagos en orden pendiente - NC
+        .map(f => ({ ...f, ...calcularSaldoFactura(f, pagos, notasCredito) }))
         .filter(f => f.saldo > 0) // Solo mostrar facturas con saldo pendiente
     : [];
 
@@ -1708,7 +1735,7 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
       setForm({
         ...form,
         descripcion: `Pago Saldo ${nombreProveedor} - Factura ${facturaSeleccionada.numero}`,
-        monto: facturaSeleccionada.saldo || facturaSeleccionada.monto
+        monto: facturaSeleccionada.saldo
       });
     } else if (tipo === 'parcial') {
       setForm({
@@ -1754,7 +1781,27 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
 
     // El estado de la factura se actualiza automáticamente cuando se confirma la orden de pago
 
-    const result = await onSave({ ...form, monto: parseFloat(form.monto) });
+    const monto = redondear2(parseFloat(form.monto));
+    if (!Number.isFinite(monto) || monto <= 0) {
+      setError('El monto tiene que ser mayor a cero.');
+      setSaving(false);
+      return;
+    }
+    // Tope: no se puede pagar más que el saldo de la factura (evita sobrepagos y pagos dobles)
+    if (tipoDefault === 'factura' && facturaSeleccionada) {
+      if (facturaSeleccionada.saldo <= 0) {
+        setError('Esta factura no tiene saldo para pagar.');
+        setSaving(false);
+        return;
+      }
+      if (monto > facturaSeleccionada.saldo + 0.01) {
+        setError(`El monto (${formatCurrency(monto)}) supera el saldo de la factura (${formatCurrency(facturaSeleccionada.saldo)}).`);
+        setSaving(false);
+        return;
+      }
+    }
+
+    const result = await onSave({ ...form, monto });
     setSaving(false);
     if (result?.error) {
       setError(result.error.message || 'Error al guardar el pago. Verificá los permisos de la tabla "pagos" en Supabase.');
@@ -1834,10 +1881,11 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
                             </div>
                             <div className="text-right">
                               <p className="font-semibold text-xs mono text-amber-600">Saldo: {formatCurrency(f.saldo)}</p>
-                              {(f.pagado > 0 || f.nc > 0) && (
+                              {(f.pagado > 0 || f.enOrden > 0 || f.nc > 0) && (
                                 <p className="text-xs text-slate-400">
                                   Total: {formatCurrency(f.monto)}
                                   {f.pagado > 0 && ` | Pagado: ${formatCurrency(f.pagado)}`}
+                                  {f.enOrden > 0 && ` | En orden pendiente: ${formatCurrency(f.enOrden)}`}
                                   {f.nc > 0 && ` | NC: ${formatCurrency(f.nc)}`}
                                 </p>
                               )}
@@ -1854,8 +1902,19 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
                 </>
               )}
 
+              {/* Factura sin saldo: ya está pagada o cubierta por una orden pendiente / NC */}
+              {facturaSeleccionada && facturaSeleccionada.saldo <= 0 && (
+                <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs">
+                  Esta factura no tiene saldo para pagar.
+                  {facturaSeleccionada.pagado > 0 && ` Pagado: ${formatCurrency(facturaSeleccionada.pagado)}.`}
+                  {facturaSeleccionada.enOrden > 0 && ` En orden de pago pendiente: ${formatCurrency(facturaSeleccionada.enOrden)}.`}
+                  {facturaSeleccionada.nc > 0 && ` NC: ${formatCurrency(facturaSeleccionada.nc)}.`}
+                  {facturaSeleccionada.saldo < 0 && ` Hay ${formatCurrency(-facturaSeleccionada.saldo)} pagados de más.`}
+                </div>
+              )}
+
               {/* Selección de tipo de pago: Total o Parcial */}
-              {facturaSeleccionada && (
+              {facturaSeleccionada && facturaSeleccionada.saldo > 0 && (
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Tipo de Pago</label>
                   <div className="grid grid-cols-2 gap-2">
@@ -1869,7 +1928,7 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
                       }`}
                     >
                       <p className="font-semibold text-sm">Pagar Saldo</p>
-                      <p className="text-xs mono">{formatCurrency(facturaSeleccionada.saldo || facturaSeleccionada.monto)}</p>
+                      <p className="text-xs mono">{formatCurrency(facturaSeleccionada.saldo)}</p>
                     </button>
                     <button
                       type="button"
@@ -1931,11 +1990,11 @@ function ModalPago({ onClose, onSave, tipoDefault, proveedores = [], empleados =
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-0.5">Monto * {tipoPago === 'parcial' && facturaSeleccionada && <span className="text-amber-600">(Máx: {formatCurrency(facturaSeleccionada.saldo || facturaSeleccionada.monto)})</span>}</label>
+                  <label className="block text-xs text-slate-400 mb-0.5">Monto * {tipoPago === 'parcial' && facturaSeleccionada && <span className="text-amber-600">(Máx: {formatCurrency(facturaSeleccionada.saldo)})</span>}</label>
                   <input
                     type="text"
                     required
-                    value={formatInputMonto(form.monto)}
+                    value={formatMontoGuardado(form.monto)}
                     onChange={e => setForm({...form, monto: parseInputMonto(e.target.value)})}
                     readOnly={tipoPago === 'total'}
                     className={`w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-right text-sm ${tipoPago === 'total' ? 'bg-slate-100 cursor-not-allowed' : ''}`}
@@ -2071,7 +2130,7 @@ function ModalEditPago({ pago, onClose, onSave, onDelete }) {
             <label className="block text-sm text-slate-500 mb-1">Monto</label>
             <input
               type="text"
-              value={formatInputMonto(form.monto)}
+              value={formatMontoGuardado(form.monto)}
               onChange={e => setForm({...form, monto: parseInputMonto(e.target.value)})}
               className="w-full px-4 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-right"
               placeholder="0"
@@ -2122,7 +2181,7 @@ function ModalNotaCredito({ nota, proveedores, facturas, onClose, onSave, onDele
     factura_id: nota?.factura_id || '',
     numero: nota?.numero || '',
     monto: nota?.monto || '',
-    fecha: nota?.fecha || new Date().toISOString().split('T')[0],
+    fecha: nota?.fecha || hoyISO(),
     concepto: nota?.concepto || ''
   });
   const [saving, setSaving] = useState(false);
@@ -2191,7 +2250,7 @@ function ModalNotaCredito({ nota, proveedores, facturas, onClose, onSave, onDele
               <input
                 type="text"
                 required
-                value={formatInputMonto(form.monto)}
+                value={formatMontoGuardado(form.monto)}
                 onChange={e => setForm({...form, monto: parseInputMonto(e.target.value)})}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm text-right"
                 placeholder="0"
@@ -2310,6 +2369,15 @@ function App() {
 
   // Modales
   const [showModal, setShowModal] = useState(null); // 'proveedor', 'factura', 'empleado', 'pago'
+  const [changelogOpen, setChangelogOpen] = useState(false); // modal de Novedades (historial de versiones)
+
+  // Cerrar Novedades con Escape. Solo escucha mientras el modal está abierto.
+  useEffect(() => {
+    if (!changelogOpen) return;
+    const onKeyDown = (e) => { if (e.key === 'Escape') setChangelogOpen(false); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [changelogOpen]);
   const [selectedItem, setSelectedItem] = useState(null);
   const [modalClienteId, setModalClienteId] = useState(null); // Cliente seleccionado en modal
   const [modalFacturaId, setModalFacturaId] = useState(null); // Factura seleccionada en modal NC
@@ -2618,11 +2686,13 @@ function App() {
     const { data: pagosDB } = await fetchAllPaginated('pagos');
     const { data: notasCreditoDB } = await fetchAllPaginated('notas_credito');
 
-    if (!facturasDB) return { corregidas: 0 };
+    // Si falló la lectura de CUALQUIERA de las tres tablas, no tocar nada: con pagos o NC vacíos
+    // por un error de red, todas las facturas parecerían impagas y se reescribirían mal en la base.
+    if (!facturasDB || !pagosDB || !notasCreditoDB) return { corregidas: 0, error: 'No se pudieron leer los datos. No se cambió nada.' };
 
     // Calcular pagos por factura (matching por proveedor + número)
     const pagosMap = {};
-    (pagosDB || []).filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado').forEach(p => {
+    pagosDB.filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado').forEach(p => {
       facturasDB.forEach(f => {
         if (pagoEsDeFactura(p, f)) {
           pagosMap[f.id] = (pagosMap[f.id] || 0) + p.monto;
@@ -2632,7 +2702,7 @@ function App() {
 
     // Calcular NC por factura
     const ncMap = {};
-    (notasCreditoDB || []).filter(nc => nc.factura_id).forEach(nc => {
+    notasCreditoDB.filter(nc => nc.factura_id).forEach(nc => {
       ncMap[nc.factura_id] = (ncMap[nc.factura_id] || 0) + nc.monto;
     });
 
@@ -2641,7 +2711,7 @@ function App() {
       if (f.estado !== 'pagada') return false;
       const pagado = pagosMap[f.id] || 0;
       const nc = ncMap[f.id] || 0;
-      const saldo = f.monto - pagado - nc;
+      const saldo = redondear2(f.monto - pagado - nc);
       return saldo > 0; // Tiene saldo pero figura como pagada
     });
 
@@ -2849,7 +2919,7 @@ function App() {
 
         const { error: histError } = await supabase.from('historial_sueldos').insert([{
           empleado_id: id,
-          fecha: new Date().toISOString().split('T')[0],
+          fecha: hoyISO(),
           sueldo_semanal: Number(empleado.sueldo_semanal) || 0,
           sueldo_mensual: Number(empleado.sueldo_mensual) || 0,
           plus: Number(empleado.plus) || 0,
@@ -2893,7 +2963,7 @@ function App() {
       .from('empleados')
       .update({
         activo: false,
-        fecha_baja: new Date().toISOString().split('T')[0],
+        fecha_baja: hoyISO(),
         informe_baja: informe
       })
       .eq('id', id);
@@ -2935,7 +3005,7 @@ function App() {
       referencia_id: empleado.id,
       descripcion: `Sueldo ${MESES[new Date().getMonth()]} - ${empleado.nombre}`,
       monto: empleado.sueldo,
-      fecha: new Date().toISOString().split('T')[0],
+      fecha: hoyISO(),
       metodo: 'Transferencia'
     };
     const { error } = await supabase.from('pagos').insert([pago]);
@@ -3218,27 +3288,17 @@ function App() {
     console.log('Creando pago:', pagoData);
 
     // Agregar a orden pendiente según tipo
-    if (pagoData.tipo === 'factura') {
-      // Buscar orden pendiente de proveedores o crear una nueva
-      let ordenPendiente = ordenesPago.find(o => o.estado === 'pendiente' && (o.tipo === 'proveedores' || !o.tipo));
+    if (pagoData.tipo === 'factura' || pagoData.tipo === 'sueldo') {
+      // Proveedores: una sola orden pendiente. Empleados: una por método de pago.
+      const tipoOrden = pagoData.tipo === 'factura' ? 'proveedores' : 'empleados';
+      const metodo = tipoOrden === 'empleados' ? (pagoData.metodo || 'Efectivo') : null;
+      const ordenPendiente = await obtenerOrdenPendiente(tipoOrden, metodo);
+      // Sin orden no se guarda: un pago sin orden ni estado no aparece en saldos, órdenes ni historial
       if (!ordenPendiente) {
-        ordenPendiente = await createOrdenPago('proveedores');
+        return { error: { message: 'No se pudo crear la orden de pago. El pago NO se guardó: revisá la conexión y probá de nuevo.' } };
       }
-      if (ordenPendiente) {
-        pagoData.orden_pago_id = ordenPendiente.id;
-        pagoData.estado_pago = 'pendiente';
-      }
-    } else if (pagoData.tipo === 'sueldo') {
-      // Buscar orden pendiente de empleados con el mismo método de pago o crear una nueva
-      const metodo = pagoData.metodo || 'Efectivo';
-      let ordenPendiente = ordenesPago.find(o => o.estado === 'pendiente' && o.tipo === 'empleados' && o.metodo_pago === metodo);
-      if (!ordenPendiente) {
-        ordenPendiente = await createOrdenPago('empleados', metodo);
-      }
-      if (ordenPendiente) {
-        pagoData.orden_pago_id = ordenPendiente.id;
-        pagoData.estado_pago = 'pendiente';
-      }
+      pagoData.orden_pago_id = ordenPendiente.id;
+      pagoData.estado_pago = 'pendiente';
     } else {
       // Otros pagos se confirman directamente
       pagoData.estado_pago = 'confirmado';
@@ -3315,9 +3375,27 @@ function App() {
   };
 
   // CRUD Ordenes de Pago
+  // Busca la orden pendiente DIRECTO en la base (no en la pantalla, que puede estar vieja si
+  // otra computadora confirmó la orden) y si no hay, crea una. Devuelve null si algo falla.
+  const obtenerOrdenPendiente = async (tipo, metodoPago = null) => {
+    let query = supabase
+      .from('ordenes_pago')
+      .select('*')
+      .eq('estado', 'pendiente')
+      .order('id', { ascending: false })
+      .limit(1);
+    query = tipo === 'proveedores'
+      ? query.or('tipo.eq.proveedores,tipo.is.null')
+      : query.eq('tipo', 'empleados').eq('metodo_pago', metodoPago);
+    const { data, error } = await query;
+    if (error) return null;
+    if (data && data.length > 0) return data[0];
+    return await createOrdenPago(tipo, metodoPago);
+  };
+
   const createOrdenPago = async (tipo = 'proveedores', metodoPago = null) => {
     const ordenData = {
-      fecha: new Date().toISOString().split('T')[0],
+      fecha: hoyISO(),
       estado: 'pendiente',
       tipo: tipo
     };
@@ -3382,11 +3460,16 @@ function App() {
     const { data: pagosDB } = await fetchAllPaginated('pagos');
     const { data: notasCreditoDB } = await fetchAllPaginated('notas_credito');
 
-    if (!facturasDB) return;
+    // Si falló la lectura de CUALQUIERA de las tres tablas, no tocar nada: con pagos o NC vacíos
+    // por un error de red, todas las facturas pagadas pasarían a "pendiente" en la base.
+    if (!facturasDB || !pagosDB || !notasCreditoDB) {
+      console.error('actualizarEstadosFacturas: falló la lectura de datos, no se cambia ningún estado');
+      return;
+    }
 
     // Calcular pagos por factura (matching por proveedor + número)
     const pagosMap = {};
-    (pagosDB || []).filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado').forEach(p => {
+    pagosDB.filter(p => p.tipo === 'factura' && p.estado_pago === 'confirmado').forEach(p => {
       facturasDB.forEach(f => {
         if (pagoEsDeFactura(p, f)) {
           pagosMap[f.id] = (pagosMap[f.id] || 0) + p.monto;
@@ -3396,7 +3479,7 @@ function App() {
 
     // Calcular NC por factura
     const ncMap = {};
-    (notasCreditoDB || []).filter(nc => nc.factura_id).forEach(nc => {
+    notasCreditoDB.filter(nc => nc.factura_id).forEach(nc => {
       ncMap[nc.factura_id] = (ncMap[nc.factura_id] || 0) + nc.monto;
     });
 
@@ -3404,7 +3487,7 @@ function App() {
     for (const f of facturasDB) {
       const pagado = pagosMap[f.id] || 0;
       const nc = ncMap[f.id] || 0;
-      const saldo = f.monto - pagado - nc;
+      const saldo = redondear2(f.monto - pagado - nc);
       const nuevoEstado = saldo <= 0 ? 'pagada' : 'pendiente';
 
       if (f.estado !== nuevoEstado) {
@@ -3534,7 +3617,7 @@ function App() {
     // Sueldos pagados este mes (solo confirmados)
     const pagosSueldosMes = pagos.filter(p => {
       if (p.tipo !== 'sueldo' || p.estado_pago !== 'confirmado') return false;
-      const fechaPago = new Date(p.fecha);
+      const fechaPago = new Date(p.fecha + 'T12:00:00');
       return fechaPago.getMonth() === mesActual && fechaPago.getFullYear() === anioActual;
     });
     const totalSueldosPagados = pagosSueldosMes.reduce((sum, p) => sum + p.monto, 0);
@@ -3543,7 +3626,7 @@ function App() {
     const pagosProveedoresMes = pagos
       .filter(p => {
         if (p.estado_pago !== 'confirmado' || p.tipo !== 'factura') return false;
-        const fechaPago = new Date(p.fecha);
+        const fechaPago = new Date(p.fecha + 'T12:00:00');
         return fechaPago.getMonth() === mesActual && fechaPago.getFullYear() === anioActual;
       });
     const totalPagadoProveedoresMes = pagosProveedoresMes.reduce((sum, p) => sum + p.monto, 0);
@@ -3924,6 +4007,15 @@ function App() {
                   Administración Tero
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-400">Gestión Financiera</p>
+                <button
+                  type="button"
+                  onClick={() => setChangelogOpen(true)}
+                  className="text-xs text-slate-400 hover:text-slate-700 transition-colors flex items-center gap-1 mono"
+                  title="Ver novedades"
+                >
+                  {APP_VERSION} ({APP_FECHA})
+                  <History className="w-3 h-3" />
+                </button>
               </div>
             </div>
             <div className="flex items-center gap-2 sm:gap-3">
@@ -4042,7 +4134,7 @@ function App() {
                 // Pagos a proveedores hechos en el mismo mes/año seleccionado
                 const pagosDelMes = pagos.filter(p => {
                   if (p.estado_pago !== 'confirmado' || p.tipo !== 'factura') return false;
-                  const fechaPago = new Date(p.fecha);
+                  const fechaPago = new Date(p.fecha + 'T12:00:00');
                   return fechaPago.getMonth() === parseInt(filtroMesComprasDash) &&
                          fechaPago.getFullYear() === parseInt(filtroAnioComprasDash);
                 });
@@ -4102,7 +4194,7 @@ function App() {
                       onChange={(e) => setFiltroAnioSueldosDash(e.target.value)}
                       className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-emerald-500/50 text-xs"
                     >
-                      {[2024, 2025, 2026].map(a => (
+                      {aniosHastaHoy().map(a => (
                         <option key={a} value={a}>{a}</option>
                       ))}
                     </select>
@@ -4154,7 +4246,7 @@ function App() {
                       onChange={(e) => setFiltroAnioEventosDash(e.target.value)}
                       className="px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-purple-500/50 text-xs"
                     >
-                      {[2024, 2025, 2026].map(a => (
+                      {aniosHastaHoy().map(a => (
                         <option key={a} value={a}>{a}</option>
                       ))}
                     </select>
@@ -5098,7 +5190,7 @@ function App() {
                     onClick={async () => {
                       if (confirm('¿Corregir facturas marcadas como pagadas que tienen saldo pendiente?')) {
                         const result = await corregirEstadosFacturas();
-                        alert(`Se corrigieron ${result.corregidas} facturas`);
+                        alert(result.error || `Se corrigieron ${result.corregidas} facturas`);
                       }
                     }}
                     className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-all"
@@ -6490,8 +6582,9 @@ function App() {
                   className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500/50 text-sm"
                 >
                   <option value="todos">Todos los años</option>
-                  <option value="2025">2025</option>
-                  <option value="2026">2026</option>
+                  {aniosHastaHoy().slice().reverse().map(a => (
+                    <option key={a} value={a}>{a}</option>
+                  ))}
                 </select>
                 <select
                   value={filtroMesInforme}
@@ -7291,7 +7384,7 @@ function App() {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">Fecha *</label>
-                      <input name="fecha" type="date" defaultValue={selectedItem?.fecha || new Date().toISOString().split('T')[0]} required className="w-full px-3 py-1.5 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-500 text-sm" />
+                      <input name="fecha" type="date" defaultValue={selectedItem?.fecha || hoyISO()} required className="w-full px-3 py-1.5 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-500 text-sm" />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">Vencimiento *</label>
@@ -7443,7 +7536,7 @@ function App() {
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-slate-700 mb-1">Fecha *</label>
-                        <input name="fecha" type="date" defaultValue={selectedItem?.fecha || new Date().toISOString().split('T')[0]} required className="w-full px-2 py-1.5 rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-500 text-sm" />
+                        <input name="fecha" type="date" defaultValue={selectedItem?.fecha || hoyISO()} required className="w-full px-2 py-1.5 rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-500 text-sm" />
                       </div>
                     </div>
 
@@ -7626,7 +7719,7 @@ function App() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">Fecha *</label>
-                      <input name="fecha" type="date" defaultValue={selectedItem?.fecha || new Date().toISOString().split('T')[0]} required className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-red-500" />
+                      <input name="fecha" type="date" defaultValue={selectedItem?.fecha || hoyISO()} required className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-red-500" />
                     </div>
                   </div>
 
@@ -7788,6 +7881,46 @@ function App() {
                 </>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+      {/* NOVEDADES (historial de versiones) */}
+      {changelogOpen && (
+        <div
+          className="fixed inset-0 bg-black/40 flex items-start sm:items-center justify-center z-[70] p-4 pt-10 sm:pt-4 overflow-y-auto"
+          onClick={(e) => e.target === e.currentTarget && setChangelogOpen(false)}
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 w-full max-w-md max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+                <History className="w-4 h-4" />
+                Novedades
+              </h2>
+              <button onClick={() => setChangelogOpen(false)} className="p-1.5 hover:bg-slate-100 rounded-lg" title="Cerrar">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-5">
+              {CHANGELOG.map((v, i) => (
+                <div key={v.version}>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="mono font-semibold text-slate-800">{v.version}</span>
+                    {i === 0 && (
+                      <span className="text-[10px] font-medium text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
+                        actual
+                      </span>
+                    )}
+                    <span className="ml-auto mono text-xs text-slate-400">{v.fecha}</span>
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1 text-sm text-slate-600">
+                    {v.cambios.map((c, j) => (
+                      <li key={j}>{c}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
