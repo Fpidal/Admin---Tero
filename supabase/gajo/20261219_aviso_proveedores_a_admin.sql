@@ -24,18 +24,18 @@ begin
   end if;
 
   if TG_OP = 'UPDATE' then
-    if NEW.nombre         is distinct from OLD.nombre         then campos := campos || 'nombre'; end if;
-    if NEW.contacto       is distinct from OLD.contacto       then campos := campos || 'contacto'; end if;
-    if NEW.celular        is distinct from OLD.celular        then campos := campos || 'celular'; end if;
-    if NEW.telefono       is distinct from OLD.telefono       then campos := campos || 'telefono'; end if;
-    if NEW.email          is distinct from OLD.email          then campos := campos || 'email'; end if;
-    if NEW.cuit           is distinct from OLD.cuit           then campos := campos || 'cuit'; end if;
-    if NEW.banco          is distinct from OLD.banco          then campos := campos || 'banco'; end if;
-    if NEW.cbu            is distinct from OLD.cbu            then campos := campos || 'cbu'; end if;
-    if NEW.categoria      is distinct from OLD.categoria      then campos := campos || 'categoria'; end if;
-    if NEW.condicion_pago is distinct from OLD.condicion_pago then campos := campos || 'condicion_pago'; end if;
-    if NEW.forma_pago     is distinct from OLD.forma_pago     then campos := campos || 'forma_pago'; end if;
-    if NEW.situacion_iva  is distinct from OLD.situacion_iva  then campos := campos || 'situacion_iva'; end if;
+    if NEW.nombre         is distinct from OLD.nombre         then campos := array_append(campos, 'nombre'::text); end if;
+    if NEW.contacto       is distinct from OLD.contacto       then campos := array_append(campos, 'contacto'::text); end if;
+    if NEW.celular        is distinct from OLD.celular        then campos := array_append(campos, 'celular'::text); end if;
+    if NEW.telefono       is distinct from OLD.telefono       then campos := array_append(campos, 'telefono'::text); end if;
+    if NEW.email          is distinct from OLD.email          then campos := array_append(campos, 'email'::text); end if;
+    if NEW.cuit           is distinct from OLD.cuit           then campos := array_append(campos, 'cuit'::text); end if;
+    if NEW.banco          is distinct from OLD.banco          then campos := array_append(campos, 'banco'::text); end if;
+    if NEW.cbu            is distinct from OLD.cbu            then campos := array_append(campos, 'cbu'::text); end if;
+    if NEW.categoria      is distinct from OLD.categoria      then campos := array_append(campos, 'categoria'::text); end if;
+    if NEW.condicion_pago is distinct from OLD.condicion_pago then campos := array_append(campos, 'condicion_pago'::text); end if;
+    if NEW.forma_pago     is distinct from OLD.forma_pago     then campos := array_append(campos, 'forma_pago'::text); end if;
+    if NEW.situacion_iva  is distinct from OLD.situacion_iva  then campos := array_append(campos, 'situacion_iva'::text); end if;
     -- Cambió el código (o se lo pusieron): tratarlo como alta
     if NEW.codigo is distinct from OLD.codigo and NEW.codigo is not null then
       perform net.http_post(
