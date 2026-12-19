@@ -3872,19 +3872,41 @@ function App() {
   const abrirFacturaDesdeDashboard = (id) => { irAFacturas('todos'); setFacturaDetalleId(id); };
 
   // Cuentas por cobrar: saldo de las facturas de venta no cobradas (monto − cobros − NC de venta)
+  // Cuentas por cobrar: igual que Cta. Corriente (facturado − NC − cobros de cada cliente),
+  // así los dos números coinciden aunque un cobro no tenga factura asignada.
+  // Para saber cuánto está vencido, lo cobrado de más o sin imputar se descuenta
+  // de las facturas más viejas de ese cliente.
   const porCobrar = useMemo(() => {
-    const cobrado = {};
-    cobros.forEach(c => { if (c.factura_venta_id) cobrado[c.factura_venta_id] = (cobrado[c.factura_venta_id] || 0) + (parseFloat(c.monto) || 0); });
-    const nc = {};
-    notasCreditoVenta.forEach(n => { if (n.factura_venta_id) nc[n.factura_venta_id] = (nc[n.factura_venta_id] || 0) + (parseFloat(n.monto) || 0); });
     const hoy = hoyISO();
-    let total = 0, cantidad = 0, vencido = 0;
+    const porCliente = {};
+    const cli = (id) => (porCliente[id] ??= { facturas: [], credito: 0 });
+    const cobradoFactura = {}, ncFactura = {};
+    cobros.forEach(c => {
+      const m = parseFloat(c.monto) || 0;
+      if (c.factura_venta_id) cobradoFactura[c.factura_venta_id] = (cobradoFactura[c.factura_venta_id] || 0) + m;
+      else cli(c.cliente_id).credito += m;
+    });
+    notasCreditoVenta.forEach(n => {
+      const m = parseFloat(n.monto) || 0;
+      if (n.factura_venta_id) ncFactura[n.factura_venta_id] = (ncFactura[n.factura_venta_id] || 0) + m;
+      else cli(n.cliente_id).credito += m;
+    });
     facturasVenta.forEach(f => {
-      if (f.estado === 'cobrada') return;
-      const saldo = redondear2((parseFloat(f.monto) || 0) - (cobrado[f.id] || 0) - (nc[f.id] || 0));
-      if (saldo <= 0.005) return;
-      total += saldo; cantidad++;
-      if (f.vencimiento && f.vencimiento < hoy) vencido += saldo;
+      const saldo = (parseFloat(f.monto) || 0) - (cobradoFactura[f.id] || 0) - (ncFactura[f.id] || 0);
+      if (saldo < 0) cli(f.cliente_id).credito += -saldo; // cobrada de más: queda a favor del cliente
+      else if (saldo > 0) cli(f.cliente_id).facturas.push({ saldo, vencimiento: f.vencimiento || '' });
+    });
+    let total = 0, cantidad = 0, vencido = 0;
+    Object.values(porCliente).forEach(({ facturas: fs, credito }) => {
+      let resto = credito;
+      fs.sort((a, b) => a.vencimiento.localeCompare(b.vencimiento)).forEach(x => {
+        const aplicado = Math.min(resto, x.saldo);
+        resto -= aplicado;
+        const queda = redondear2(x.saldo - aplicado);
+        if (queda <= 0.005) return;
+        total += queda; cantidad++;
+        if (x.vencimiento && x.vencimiento < hoy) vencido += queda;
+      });
     });
     return { total: redondear2(total), cantidad, vencido: redondear2(vencido) };
   }, [facturasVenta, cobros, notasCreditoVenta]);

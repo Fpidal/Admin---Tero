@@ -12,6 +12,13 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.3',
+    fecha: '18/12/26',
+    cambios: [
+      'Dashboard: "Por cobrar" coincide con el saldo de Cta. Corriente. Los cobros sin factura asignada y lo cobrado de más se descuentan de las facturas más viejas del cliente',
+    ],
+  },
+  {
     version: 'V.2',
     fecha: '18/12/26',
     cambios: [
