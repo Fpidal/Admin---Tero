@@ -349,3 +349,17 @@ html, body {
 .panel-cuerpo .text-base.mono { font-size: 16px; }
 /* Filas clickeables del Dashboard: un leve fondo al pasar el mouse */
 .columna-diario .cursor-pointer:hover { background: #f4e7da !important; }
+
+/* Estado de factura: texto sobrio con un punto de color, sin relleno.
+   El único acento fuerte es el bordó de lo vencido. */
+.estado { display: inline-flex; align-items: center; gap: .4rem; font-size: .75rem; color: #5f5650; white-space: nowrap; }
+.estado::before { content: ''; width: .45rem; height: .45rem; border-radius: 9999px; background: #b9aca1; flex-shrink: 0; }
+.estado-vencida { color: #990f3d; font-weight: 600; }
+.estado-vencida::before { background: #990f3d; }
+.estado-pendiente::before { background: #33302e; }
+.estado-parcial::before { background: linear-gradient(90deg, #33302e 50%, #b9aca1 50%); }
+.estado-aprobar::before { background: transparent; border: 1.5px solid #33302e; }
+.estado-pagada { color: #9c8e83; }
+.estado-pagada::before { background: #d6c7b9; }
+/* Fila vencida: línea bordó a la izquierda en vez de fondo rosa */
+tr.fila-vencida > td:first-child { box-shadow: inset 3px 0 0 #990f3d; }

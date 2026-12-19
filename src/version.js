@@ -12,6 +12,14 @@
 /** @type {VersionEntry[]} */
 export const CHANGELOG = [
   {
+    version: 'V.2',
+    fecha: '18/12/26',
+    cambios: [
+      'Facturas más sobrias: sin fondos de color en las filas; el estado es un punto con texto y solo lo vencido se marca en bordó',
+      'Dashboard: las listas de vencidas y por vencer sin fondo de color',
+    ],
+  },
+  {
     version: 'V.1',
     fecha: '18/12/26',
     cambios: [

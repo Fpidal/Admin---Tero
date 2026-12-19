@@ -4096,10 +4096,10 @@ function App() {
     const venc = new Date(vencimiento + 'T12:00:00');
     const diff = Math.ceil((venc - hoy) / (1000 * 60 * 60 * 24));
     
-    if (diff < 0) return { texto: `Vencida hace ${Math.abs(diff)} días`, clase: 'text-red-400' };
-    if (diff === 0) return { texto: 'Vence hoy', clase: 'text-red-400' };
-    if (diff === 1) return { texto: 'Vence mañana', clase: 'text-amber-400' };
-    if (diff <= 7) return { texto: `Vence en ${diff} días`, clase: 'text-amber-400' };
+    if (diff < 0) return { texto: `Vencida hace ${Math.abs(diff)} días`, clase: 'text-red-600' };
+    if (diff === 0) return { texto: 'Vence hoy', clase: 'text-red-600' };
+    if (diff === 1) return { texto: 'Vence mañana', clase: 'text-slate-700 font-medium' };
+    if (diff <= 7) return { texto: `Vence en ${diff} días`, clase: 'text-slate-700 font-medium' };
     return { texto: `Vence en ${diff} días`, clase: 'text-slate-400' };
   };
 
@@ -4339,7 +4339,7 @@ function App() {
                         {facturasVencidasDash.map(f => {
                           const dias = getDiasVencimiento(f.vencimiento);
                           return (
-                            <div key={f.id} onClick={() => abrirFacturaDesdeDashboard(f.id)} title="Ver detalle" className="flex items-center justify-between p-2 bg-red-50 rounded-lg cursor-pointer hover:bg-red-100">
+                            <div key={f.id} onClick={() => abrirFacturaDesdeDashboard(f.id)} title="Ver detalle" className="flex items-center justify-between p-2 rounded-lg cursor-pointer">
                               <div>
                                 <p className="font-medium text-xs">{f.proveedor}</p>
                                 <p className="text-[10px] text-slate-400">{f.numero}</p>
@@ -4380,7 +4380,7 @@ function App() {
                         {facturasProximas.map(f => {
                           const dias = getDiasVencimiento(f.vencimiento);
                           return (
-                            <div key={f.id} onClick={() => abrirFacturaDesdeDashboard(f.id)} title="Ver detalle" className="flex items-center justify-between p-2 bg-amber-50 rounded-lg cursor-pointer hover:bg-amber-100">
+                            <div key={f.id} onClick={() => abrirFacturaDesdeDashboard(f.id)} title="Ver detalle" className="flex items-center justify-between p-2 rounded-lg cursor-pointer">
                               <div>
                                 <p className="font-medium text-xs">{f.proveedor}</p>
                                 <p className="text-[10px] text-slate-400">{f.numero}</p>
@@ -5424,20 +5424,20 @@ function App() {
             <div className="flex flex-wrap gap-4 px-1">
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500">Total:</span>
-                <span className="font-bold text-blue-600 mono text-sm">{formatCurrency(facturasFiltradas.reduce((sum, f) => sum + (parseFloat(f.monto) || 0), 0))}</span>
+                <span className="font-semibold text-slate-800 mono text-sm">{formatCurrency(facturasFiltradas.reduce((sum, f) => sum + (parseFloat(f.monto) || 0), 0))}</span>
                 <span className="text-xs text-slate-400">({facturasFiltradas.length})</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500">Pendiente:</span>
-                <span className="font-bold text-amber-600 mono text-sm">{formatCurrency(facturasFiltradas.filter(f => f.estado !== 'pagada').reduce((sum, f) => sum + (parseFloat(f.saldo) || 0), 0))}</span>
+                <span className="font-semibold text-slate-800 mono text-sm">{formatCurrency(facturasFiltradas.filter(f => f.estado !== 'pagada').reduce((sum, f) => sum + (parseFloat(f.saldo) || 0), 0))}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500">Pagado:</span>
-                <span className="font-bold text-emerald-600 mono text-sm">{formatCurrency(facturasFiltradas.reduce((sum, f) => sum + (parseFloat(f.totalPagado) || 0), 0))}</span>
+                <span className="font-semibold text-slate-800 mono text-sm">{formatCurrency(facturasFiltradas.reduce((sum, f) => sum + (parseFloat(f.totalPagado) || 0), 0))}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500">Vencido:</span>
-                <span className="font-bold text-red-600 mono text-sm">
+                <span className="font-semibold text-red-600 mono text-sm">
                   {formatCurrency(facturasFiltradas.filter(f => {
                     if (f.estado === 'pagada' || f.saldo <= 0) return false;
                     const hoy = new Date();
@@ -5485,11 +5485,8 @@ function App() {
                       const venceProximaSemana = diasHastaVenc >= 0 && diasHastaVenc <= 7 && f.estado !== 'pagada';
                       const estaVencida = diasHastaVenc < 0 && f.estado !== 'pagada';
                       // Color de fila según urgencia
-                      const rowBg = estaVencida
-                        ? 'bg-red-50 hover:bg-red-100'
-                        : venceProximaSemana
-                          ? 'bg-amber-50 hover:bg-amber-100'
-                          : 'hover:bg-slate-50';
+                      // Sin fondos de color: lo vencido lleva una línea bordó a la izquierda
+                      const rowBg = estaVencida ? 'fila-vencida hover:bg-slate-50' : 'hover:bg-slate-50';
                       return (
                         <tr
                           key={f.id}
@@ -5510,21 +5507,21 @@ function App() {
                             </div>
                           </td>
                           <td className="px-3 py-2">
-                            <span className={`px-2 py-0.5 rounded-full text-xs font-medium badge-${f.estadoDisplay}`}>
+                            <span className={`estado estado-${f.estadoDisplay}`}>
                               {f.estadoDisplay.charAt(0).toUpperCase() + f.estadoDisplay.slice(1)}
                             </span>
                           </td>
                           {!facturaDetalle && <td className="px-3 py-2 text-right font-semibold mono">{formatCurrency(f.monto)}</td>}
                           <td className="px-3 py-2 text-right">
                             <div>
-                              <p className={`font-semibold mono ${f.saldo > 0 ? 'text-amber-500' : 'text-emerald-500'}`}>
+                              <p className={`font-semibold mono ${f.saldo <= 0.005 ? 'text-slate-400' : estaVencida ? 'text-red-600' : 'text-slate-800'}`}>
                                 {formatCurrency(f.saldo)}
                               </p>
                               {tienePagos && (
                                 <p className="text-xs text-slate-400">Pagado: {formatCurrency(f.pagado)}</p>
                               )}
                               {tieneNC && (
-                                <p className="text-xs text-purple-500">NC: {formatCurrency(f.nc)}</p>
+                                <p className="text-xs text-slate-400">NC: {formatCurrency(f.nc)}</p>
                               )}
                             </div>
                           </td>
